@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import type { AuditDetail } from '../types';
+import { CitationsList } from './SourcesList';
 
 const money = new Intl.NumberFormat('en-IN', {
   style: 'currency',
@@ -38,9 +39,12 @@ export function AuditDrawer({ detail, loading, onClose }: AuditDrawerProps) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="card-header">
-          <h2 id="audit-dialog-title">
-            {detail ? `Audit event #${detail.id}` : 'Loading audit detail…'}
-          </h2>
+          <div>
+            <span className="tile-label">Audit trail record</span>
+            <h2 id="audit-dialog-title">
+              {detail ? `Event #${detail.id} · ${detail.kind}` : 'Loading audit detail…'}
+            </h2>
+          </div>
           <button ref={closeBtnRef} type="button" onClick={onClose} aria-label="Close audit detail">
             Close
           </button>
@@ -50,14 +54,20 @@ export function AuditDrawer({ detail, loading, onClose }: AuditDrawerProps) {
 
         {detail && !loading && (
           <>
-            <dl className="meta-grid">
+            <dl className="meta-grid audit-meta">
+              <div>
+                <dt>Event ID</dt>
+                <dd>#{detail.id}</dd>
+              </div>
               <div>
                 <dt>Kind</dt>
                 <dd>{detail.kind}</dd>
               </div>
               <div>
                 <dt>Scope</dt>
-                <dd>{detail.scope}</dd>
+                <dd>
+                  <span className="scope-tag">{detail.scope}</span>
+                </dd>
               </div>
               <div>
                 <dt>Timestamp</dt>
@@ -71,6 +81,10 @@ export function AuditDrawer({ detail, loading, onClose }: AuditDrawerProps) {
                     : 'Not reported'}
                 </dd>
               </div>
+              <div>
+                <dt>Detail source</dt>
+                <dd>{detail.live ? 'Live audit API' : 'History summary only'}</dd>
+              </div>
             </dl>
 
             {(detail.stale || detail.needs_reassessment) && (
@@ -80,25 +94,48 @@ export function AuditDrawer({ detail, loading, onClose }: AuditDrawerProps) {
             )}
 
             {detail.reason && (
-              <p>
-                <strong>Reason:</strong> {detail.reason}
+              <p className="change-note">
+                <strong>Recorded reason:</strong> {detail.reason}
               </p>
             )}
 
             {detail.items && detail.items.length > 0 && (
               <div className="section-divider">
                 <h3>Expense decisions</h3>
-                <ul className="expenses">
-                  {detail.items.map((item) => (
-                    <li key={item.item}>
-                      <strong>{item.item === 'train' ? 'Train fare' : item.item === 'hotel' ? 'Hotel' : item.item}</strong>
-                      <span>{money.format(item.amount)}</span>
-                      <span className={'status ' + (item.allowed ? 'supported' : 'insufficient')}>
-                        {item.allowed ? 'Allowed' : 'Held'}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+                <div className="table-wrap">
+                  <table className="detail-table">
+                    <thead>
+                      <tr>
+                        <th>Expense</th>
+                        <th>Amount</th>
+                        <th>Status</th>
+                        <th>Dependencies</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {detail.items.map((item) => (
+                        <tr key={item.item}>
+                          <td>
+                            <strong>
+                              {item.item === 'train'
+                                ? 'Train fare'
+                                : item.item === 'hotel'
+                                  ? 'Hotel stay'
+                                  : item.item}
+                            </strong>
+                          </td>
+                          <td>{money.format(item.amount)}</td>
+                          <td>
+                            <span className={'status ' + (item.allowed ? 'supported' : 'insufficient')}>
+                              {item.allowed ? 'Allowed' : 'Held'}
+                            </span>
+                          </td>
+                          <td>{item.dependencies.join(', ')}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
 
@@ -107,9 +144,15 @@ export function AuditDrawer({ detail, loading, onClose }: AuditDrawerProps) {
                 <h3>Claim verdicts ({detail.verdicts.length})</h3>
                 {detail.verdicts.map((v, i) => (
                   <article key={v.key ?? i} className="claim">
-                    <span className={'status ' + v.status.split(' ')[0]}>{v.status}</span>
+                    <div className="claim-header">
+                      <span className={'status ' + v.status.split(' ')[0]}>{v.status}</span>
+                      {v.key && <span className="meta-pill">Rule key: {v.key}</span>}
+                    </div>
                     <h4>{v.claim}</h4>
                     <p>{v.reason}</p>
+                    {v.citations && v.citations.length > 0 && (
+                      <CitationsList citations={v.citations} />
+                    )}
                   </article>
                 ))}
               </div>
@@ -126,6 +169,13 @@ export function AuditDrawer({ detail, loading, onClose }: AuditDrawerProps) {
                   ))}
                 </ul>
               </div>
+            )}
+
+            {detail.raw_payload && (
+              <details className="section-divider">
+                <summary>Inspect raw audit payload (JSON)</summary>
+                <pre className="json-pre">{JSON.stringify(detail.raw_payload, null, 2)}</pre>
+              </details>
             )}
 
             {!detail.live && detail.message && (

@@ -21,6 +21,26 @@ import {
 } from './api';
 import { AuditDrawer } from './components/AuditDrawer';
 import { ExpenseWorkflow } from './components/ExpenseWorkflow';
+import {
+  ActivityIcon,
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  BrandMarkIcon,
+  BriefcaseIcon,
+  BuildingIcon,
+  CheckCircleIcon,
+  ChevronRightIcon,
+  FlaskIcon,
+  GraduationCapIcon,
+  LayersIcon,
+  LockIcon,
+  PhoneIcon,
+  PlaneIcon,
+  ReceiptIcon,
+  ShieldCheckIcon,
+  SparklesIcon,
+  WalletIcon,
+} from './components/Icons';
 import { QuestionsWorkflow } from './components/QuestionsWorkflow';
 import { SampleWorkflow } from './components/SampleWorkflow';
 import { SourceReviewView } from './components/SourceReviewView';
@@ -40,26 +60,126 @@ import type {
   WorkflowId,
 } from './types';
 
-const WORKFLOWS: ReadonlyArray<{ id: WorkflowId; title: string; description: string }> = [
+interface WorkflowDef {
+  id: WorkflowId;
+  code: string;
+  title: string;
+  badge: string;
+  badgeTone: 'supported' | 'neutral' | 'insufficient';
+  icon: React.ComponentType<{ size?: number; className?: string }>;
+  accent: 'emerald' | 'navy' | 'teal' | 'amber';
+  description: string;
+  highlights: string[];
+  cta: string;
+}
+
+const WORKFLOWS: ReadonlyArray<WorkflowDef> = [
   {
     id: 'sample',
+    code: '01 · Guided walkthrough',
     title: 'Try a sample',
-    description: 'See why a train expense is released while a hotel bill stays on hold.',
+    badge: 'Offline · No key needed',
+    badgeTone: 'supported',
+    icon: FlaskIcon,
+    accent: 'emerald',
+    description:
+      'Step through fictional event D-26 to see why a ₹840 train fare is released while a ₹2,200 hotel bill stays on hold.',
+    highlights: [
+      '4-step progression with live dependency checks',
+      'Shows how an unsigned note gets rejected',
+      'Blocks stale drafts if evidence changes',
+    ],
+    cta: 'Start walkthrough',
   },
   {
     id: 'questions',
+    code: '02 · Knowledge & citations',
     title: 'Ask about Pallotti',
-    description: 'Find official cited answers for fees, exams, hostels, placements, and student support.',
+    badge: 'Offline directory ready',
+    badgeTone: 'supported',
+    icon: SparklesIcon,
+    accent: 'navy',
+    description:
+      'Ask questions about fees, academic regulations, hostels, placements, R&D travel funding, and campus contacts.',
+    highlights: [
+      'Academic year matching & mismatch warnings',
+      'Inline official excerpts and direct source links',
+      'Clear next steps whenever evidence is missing',
+    ],
+    cta: 'Ask a question',
   },
   {
     id: 'expenses',
+    code: '03 · Reimbursement review',
     title: 'Check an expense',
-    description: 'Find what evidence you need for a travel reimbursement review.',
+    badge: 'Advisory review',
+    badgeTone: 'neutral',
+    icon: ReceiptIcon,
+    accent: 'teal',
+    description:
+      'Enter an event, date, category, and amount to build an evidence checklist—or run an AI claim check against uploaded PDFs.',
+    highlights: [
+      'Live readiness bar for approvals & receipts',
+      'Matched policy passages and prioritized actions',
+      'Optional Groq / Ollama / Hosted claim review',
+    ],
+    cta: 'Check expense',
   },
   {
     id: 'sources',
+    code: '04 · Snapshot governance',
     title: 'Review sources',
-    description: 'Inspect new and changed college snapshots, version dates, and approve sources.',
+    badge: 'Version control',
+    badgeTone: 'insufficient',
+    icon: LayersIcon,
+    accent: 'amber',
+    description:
+      'Upload official PDFs, import Pallotti web pages, inspect content hashes and dates, and review version history.',
+    highlights: [
+      'Filter by Awaiting review, Approved & History',
+      'Shows URL, capture date, year & SHA-256 hash',
+      'Keeps case receipts separate from public index',
+    ],
+    cta: 'Open source review',
+  },
+];
+
+const QUICK_START_TOPICS = [
+  {
+    label: 'On-campus hostels',
+    query: 'Does the college have on-campus hostels?',
+    icon: BuildingIcon,
+    tag: 'Campus',
+  },
+  {
+    label: 'Conference train fare',
+    query: 'What does the policy say about conference train fare reimbursement?',
+    icon: PlaneIcon,
+    tag: 'R&D Policy',
+  },
+  {
+    label: '2026–27 attendance & exams',
+    query: 'Where are the 2026–27 attendance and examination regulations?',
+    icon: GraduationCapIcon,
+    tag: 'Academics',
+  },
+  {
+    label: 'Admissions & fees',
+    query: 'Where can I check published fee structures?',
+    icon: WalletIcon,
+    tag: 'Disclosures',
+  },
+  {
+    label: 'Placements & CDC',
+    query: 'Who manages internships and placements?',
+    icon: BriefcaseIcon,
+    tag: 'Careers',
+  },
+  {
+    label: 'Office contacts & grievances',
+    query: 'How do I contact Accounts or the Grievance Redressal Cell?',
+    icon: PhoneIcon,
+    tag: 'Support',
   },
 ];
 
@@ -158,6 +278,16 @@ export function App() {
         setAnswerResult(buildAnswerFromKnowledge('', data, academicYear));
       });
     }
+    window.requestAnimationFrame(() => headingRef.current?.focus());
+  }
+
+  function launchTopicQuestion(query: string) {
+    setQuestion(query);
+    setMode('questions');
+    setNotice(null);
+    run(async () => {
+      setAnswerResult(await fetchCollegeAnswer(query, academicYear || undefined));
+    });
     window.requestAnimationFrame(() => headingRef.current?.focus());
   }
 
@@ -292,57 +422,160 @@ export function App() {
   }
 
   const activeWorkflow = WORKFLOWS.find((flow) => flow.id === mode);
+  const collegeDocCount = documents.filter((d) => d.scope === 'college').length;
+  const recentHistory = history.slice(0, 5);
 
   return (
     <div className="app-shell">
+      <div className="ambient-backdrop" aria-hidden="true" />
       <a className="skip-link" href="#main-content">
         Skip to main content
       </a>
 
-      <main id="main-content">
-        <header>
-          <span className="brand">TruthEngine</span>
-          <span className="college">
-            St. Vincent Pallotti College of Engineering &amp; Technology · Nagpur
-          </span>
-        </header>
+      <header className="site-header">
+        <div className="site-header-inner">
+          <div className="brand-block">
+            <button type="button" className="brand-button" onClick={() => navigate(null)}>
+              <span className="brand-mark" aria-hidden="true">
+                <BrandMarkIcon size={17} />
+              </span>
+              <span className="brand-name">TruthEngine</span>
+            </button>
+            <span className="header-divider" aria-hidden="true" />
+            <span className="college">
+              St. Vincent Pallotti College of Engineering &amp; Technology · Nagpur
+            </span>
+          </div>
 
-        <section className="intro">
-          <div className="eyebrow">Student workspace</div>
-          <h1 ref={headingRef} tabIndex={-1}>
-            {activeWorkflow?.title ?? 'How can we help?'}
-          </h1>
-          <p>
-            {activeWorkflow?.description ??
-              'Ask a college question, see why an expense is held, or review official sources.'}
-          </p>
-        </section>
+          <div className="header-meta">
+            <span className="env-pill">
+              <span className="live-dot" aria-hidden="true" />
+              Local Workspace
+            </span>
+          </div>
+        </div>
+      </header>
+
+      <main id="main-content">
+        {!mode ? (
+          <section className="hero-panel">
+            <div className="hero-eyebrow-pill">
+              <ShieldCheckIcon size={14} />
+              <span>Evidence-First Verification · SVPCET Nagpur</span>
+            </div>
+            <h1 ref={headingRef} tabIndex={-1} className="hero-title">
+              Ask with clarity.{' '}
+              <span className="hero-accent">Verify every claim.</span>
+            </h1>
+            <p className="hero-lead">
+              A local student workspace backed by official Pallotti policies. Find cited answers,
+              inspect why an expense is held or released, prepare reimbursement checklists, and
+              govern document versions—with zero invented citations.
+            </p>
+            <div className="hero-cta-row">
+              <button
+                type="button"
+                className="btn-hero-primary"
+                onClick={() => navigate('sample')}
+              >
+                <FlaskIcon size={16} />
+                <span>Try guided sample</span>
+                <ArrowRightIcon size={15} />
+              </button>
+              <button
+                type="button"
+                className="btn-hero-secondary"
+                onClick={() => navigate('questions')}
+              >
+                <SparklesIcon size={16} />
+                <span>Ask about Pallotti</span>
+              </button>
+            </div>
+
+            <div className="hero-stats" aria-label="Workspace overview">
+              <div className="hero-stat">
+                <div className="hero-stat-icon icon-emerald">
+                  <LayersIcon size={16} />
+                </div>
+                <div>
+                  <strong>4</strong>
+                  <span>Guided workflows</span>
+                </div>
+              </div>
+              <div className="hero-stat">
+                <div className="hero-stat-icon icon-navy">
+                  <SparklesIcon size={16} />
+                </div>
+                <div>
+                  <strong>8</strong>
+                  <span>Official directory topics</span>
+                </div>
+              </div>
+              <div className="hero-stat">
+                <div className="hero-stat-icon icon-teal">
+                  <ShieldCheckIcon size={16} />
+                </div>
+                <div>
+                  <strong>{collegeDocCount}</strong>
+                  <span>Indexed college docs</span>
+                </div>
+              </div>
+              <div className="hero-stat">
+                <div className="hero-stat-icon icon-slate">
+                  <ActivityIcon size={16} />
+                </div>
+                <div>
+                  <strong>{history.length}</strong>
+                  <span>Recorded audit events</span>
+                </div>
+              </div>
+            </div>
+          </section>
+        ) : (
+          <section className="page-intro">
+            <div className="eyebrow">{activeWorkflow?.code}</div>
+            <h1 ref={headingRef} tabIndex={-1}>
+              {activeWorkflow?.title}
+            </h1>
+            <p className="intro-lead">{activeWorkflow?.description}</p>
+          </section>
+        )}
 
         {mode && (
-          <nav aria-label="Workspace">
-            <button type="button" disabled={busy} onClick={() => navigate(null)}>
-              Home
+          <nav className="workspace-nav" aria-label="Workspace">
+            <button type="button" className="nav-home" disabled={busy} onClick={() => navigate(null)}>
+              <ArrowLeftIcon size={15} />
+              <span>Home</span>
             </button>
-            {WORKFLOWS.map((flow) => (
-              <button
-                key={flow.id}
-                type="button"
-                aria-pressed={mode === flow.id}
-                aria-current={mode === flow.id ? 'page' : undefined}
-                disabled={busy}
-                onClick={() => navigate(flow.id)}
-              >
-                {flow.title}
-              </button>
-            ))}
+            <div className="nav-pills">
+              {WORKFLOWS.map((flow) => {
+                const Icon = flow.icon;
+                return (
+                  <button
+                    key={flow.id}
+                    type="button"
+                    className="nav-pill"
+                    aria-pressed={mode === flow.id}
+                    aria-current={mode === flow.id ? 'page' : undefined}
+                    disabled={busy}
+                    onClick={() => navigate(flow.id)}
+                  >
+                    <Icon size={15} />
+                    <span>{flow.title}</span>
+                  </button>
+                );
+              })}
+            </div>
           </nav>
         )}
 
         <StatusStrip
           providersStatus={providersStatus}
           sourcesOverview={sourcesOverview}
+          history={history}
           onOpenSources={() => navigate('sources')}
           onRefreshStatus={() => run(async () => undefined)}
+          onSelectAudit={handleSelectAudit}
           busy={busy}
         />
 
@@ -356,19 +589,222 @@ export function App() {
         )}
 
         {!mode && (
-          <div className="workflow-grid">
-            {WORKFLOWS.map((flow) => (
-              <button
-                key={flow.id}
-                type="button"
-                className="workflow-card"
-                onClick={() => navigate(flow.id)}
-              >
-                <strong>{flow.title}</strong>
-                <span>{flow.description}</span>
-                <span className="open-label">Open workflow →</span>
-              </button>
-            ))}
+          <div className="home-sections">
+            <section aria-label="Available workflows">
+              <div className="section-heading-row">
+                <div>
+                  <span className="section-kicker">Core Workspace</span>
+                  <h2>Choose a workflow</h2>
+                </div>
+                <span className="muted-note">
+                  No walkthrough required — every card shows what to expect.
+                </span>
+              </div>
+              <div className="workflow-grid">
+                {WORKFLOWS.map((flow) => {
+                  const Icon = flow.icon;
+                  return (
+                    <button
+                      key={flow.id}
+                      type="button"
+                      className={`workflow-card accent-${flow.accent}`}
+                      onClick={() => navigate(flow.id)}
+                    >
+                      <div className="workflow-card-top">
+                        <span className={`workflow-icon icon-${flow.accent}`}>
+                          <Icon size={19} />
+                        </span>
+                        <span className={'status ' + flow.badgeTone}>{flow.badge}</span>
+                      </div>
+                      <span className="workflow-code">{flow.code}</span>
+                      <strong className="workflow-title">{flow.title}</strong>
+                      <span className="workflow-desc">{flow.description}</span>
+                      <ul className="workflow-points">
+                        {flow.highlights.map((pt) => (
+                          <li key={pt}>
+                            <CheckCircleIcon size={14} className="point-icon" />
+                            <span>{pt}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      <span className="open-label">
+                        <span>{flow.cta}</span>
+                        <ArrowRightIcon size={15} className="open-arrow" />
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section className="card pipeline-card" aria-label="How TruthEngine verifies claims">
+              <div className="card-header">
+                <div>
+                  <span className="section-kicker">Architecture</span>
+                  <h2>How TruthEngine works</h2>
+                </div>
+                <span className="meta-pill">Evidence-first pipeline</span>
+              </div>
+              <ol className="pipeline-grid">
+                <li>
+                  <div className="pipeline-step-head">
+                    <span className="pipeline-num">01</span>
+                    <span className="pipeline-line" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <strong>Ground in official evidence</strong>
+                    <p className="muted-note">
+                      Answers link to official Pallotti pages and PDF page numbers. Personal receipts stay separate from public college answers.
+                    </p>
+                  </div>
+                </li>
+                <li>
+                  <div className="pipeline-step-head">
+                    <span className="pipeline-num">02</span>
+                    <span className="pipeline-line" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <strong>Verify claims, quotes &amp; academic year</strong>
+                    <p className="muted-note">
+                      Every claim is checked against exact quotes and applicable dates. When a year or circular is missing, you see an explicit gap and next step.
+                    </p>
+                  </div>
+                </li>
+                <li>
+                  <div className="pipeline-step-head">
+                    <span className="pipeline-num">03</span>
+                  </div>
+                  <div>
+                    <strong>Hold or release with an audit trail</strong>
+                    <p className="muted-note">
+                      Expense drafts stay blocked if approval, receipts, or policy rules are missing—or if evidence changed after the last check.
+                    </p>
+                  </div>
+                </li>
+              </ol>
+            </section>
+
+            <div className="layout">
+              <section className="card">
+                <div className="card-header">
+                  <div>
+                    <span className="section-kicker">Instant Answers</span>
+                    <h2>Quick-ask Pallotti topics</h2>
+                  </div>
+                  <button
+                    type="button"
+                    className="inline-link-btn"
+                    onClick={() => navigate('questions')}
+                  >
+                    Browse all 8 topics →
+                  </button>
+                </div>
+                <p className="muted-note">
+                  Jump directly into a cited answer from the built-in offline directory:
+                </p>
+                <div className="quick-topic-grid">
+                  {QUICK_START_TOPICS.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.label}
+                        type="button"
+                        className="quick-topic-card"
+                        disabled={busy}
+                        onClick={() => launchTopicQuestion(item.query)}
+                      >
+                        <div className="quick-topic-head">
+                          <span className="quick-topic-icon">
+                            <Icon size={15} />
+                          </span>
+                          <span className="quick-topic-tag">{item.tag}</span>
+                        </div>
+                        <strong>{item.label}</strong>
+                        <span className="quick-topic-query">{item.query}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              <aside className="stack">
+                <section className="card">
+                  <div className="card-header">
+                    <div>
+                      <span className="section-kicker">Traceability</span>
+                      <h2>Recent audit activity</h2>
+                    </div>
+                    <span className="meta-pill">{history.length} total</span>
+                  </div>
+                  {recentHistory.length > 0 ? (
+                    <ul className="audit-list">
+                      {recentHistory.map((entry) => (
+                        <li key={entry.id}>
+                          <button
+                            type="button"
+                            className="audit-btn"
+                            onClick={() => handleSelectAudit(entry)}
+                          >
+                            <div className="audit-btn-main">
+                              <span className="audit-id">#{entry.id}</span>
+                              <div className="audit-btn-copy">
+                                <span className="audit-kind">
+                                  {entry.kind}
+                                  <span className="scope-tag">{entry.scope}</span>
+                                </span>
+                                <small>{entry.added} UTC</small>
+                              </div>
+                            </div>
+                            <ChevronRightIcon size={15} className="audit-chevron" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <div className="empty-state compact-empty">
+                      <ActivityIcon size={20} className="empty-icon" />
+                      <p className="muted-note">
+                        No events recorded yet. Open <strong>Try a sample</strong> or{' '}
+                        <strong>Check an expense</strong> to create your first audit entry.
+                      </p>
+                    </div>
+                  )}
+                </section>
+
+                <section className="card boundaries-card">
+                  <div className="card-header">
+                    <div>
+                      <span className="section-kicker">Transparency</span>
+                      <h2>Coverage &amp; boundaries</h2>
+                    </div>
+                    <LockIcon size={16} className="muted-icon" />
+                  </div>
+                  <ul className="checklist-rich">
+                    <li>
+                      <span className="boundary-dot dot-ok" aria-hidden="true" />
+                      <div>
+                        <strong>Covered offline</strong>
+                        <span>Campus address, 2026–27 regulations link, fees disclosure guide, library, hostels, placements, 2025–26 R&amp;D travel rules, and office contacts.</span>
+                      </div>
+                    </li>
+                    <li>
+                      <span className="boundary-dot dot-warn" aria-hidden="true" />
+                      <div>
+                        <strong>Requires upload or import</strong>
+                        <span>Department circulars, academic calendars, scholarship notices, and individual approvals/receipts.</span>
+                      </div>
+                    </li>
+                    <li>
+                      <span className="boundary-dot dot-navy" aria-hidden="true" />
+                      <div>
+                        <strong>Safety boundary</strong>
+                        <span>Draft authorization is simulated for event D-26; real college expense checks stay advisory.</span>
+                      </div>
+                    </li>
+                  </ul>
+                </section>
+              </aside>
+            </div>
           </div>
         )}
 
@@ -455,6 +891,14 @@ export function App() {
             onRefresh={() => run(async () => undefined)}
           />
         )}
+
+        <footer className="site-footer">
+          <div className="footer-brand">
+            <BrandMarkIcon size={14} />
+            <span>TruthEngine · Local Student Workspace</span>
+          </div>
+          <span>St. Vincent Pallotti College of Engineering &amp; Technology, Nagpur · Credentials stay server-side.</span>
+        </footer>
 
         <AuditDrawer
           detail={auditDetail}

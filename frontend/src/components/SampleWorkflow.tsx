@@ -1,4 +1,5 @@
 import React from 'react';
+import { safeJsonParse, shortDigest } from '../api';
 import type { DocumentRecord, HistoryEntry, InvestigationResult } from '../types';
 import { CitationsList } from './SourcesList';
 
@@ -12,11 +13,17 @@ const money = new Intl.NumberFormat('en-IN', {
 });
 
 const SAMPLE_STAGES = [
-  { key: 'start', label: '1. Base rules' },
-  { key: 'approval', label: '2. Approval & ticket' },
-  { key: 'untrusted', label: '3. Unsigned note' },
-  { key: 'hotel', label: '4. Hotel policy & receipt' },
+  { key: 'start', label: '1. Base rules', sub: 'Travel circular & amendment' },
+  { key: 'approval', label: '2. Approval & ticket', sub: 'Written approval + ₹840 ticket' },
+  { key: 'untrusted', label: '3. Unsigned note', sub: 'Unverified note rejected' },
+  { key: 'hotel', label: '4. Hotel proof', sub: 'Policy + ₹2,200 receipt' },
 ] as const;
+
+const DEPENDENCY_LABELS: Record<string, string> = {
+  approval: 'Written event approval (D-26)',
+  train: 'Second-class train fare rule & ₹840 ticket',
+  hotel: 'Accommodation policy & ₹2,200 hotel receipt',
+};
 
 const sampleSteps: Record<string, { button: string; explanation: string; whatChanged?: string }> = {
   approval: {
@@ -74,13 +81,16 @@ export function SampleWorkflow({
   const demoDocs = documents.filter((d) => d.scope === 'demo');
   const demoHistory = history.filter((h) => h.scope === 'demo');
   const allowedCount = result?.items?.filter((i) => i.allowed).length ?? 0;
+  const verdictStatusByKey = new Map(
+    (result?.verdicts ?? []).map((v) => [v.key ?? '', v.status]),
+  );
 
   return (
     <div className="layout">
       <div className="stack">
         <section className="card">
           <div className="card-header">
-            <h2>The fictional case</h2>
+            <h2>The fictional case (Event D-26)</h2>
             {result && <span className="meta-pill">Evidence rev #{result.revision}</span>}
           </div>
 
@@ -92,13 +102,19 @@ export function SampleWorkflow({
                   <span className="step-dot" aria-hidden="true">
                     {state === 'done' ? '✓' : i + 1}
                   </span>
-                  <span>{step.label}</span>
+                  <div className="step-copy">
+                    <strong>{step.label}</strong>
+                    <small>{step.sub}</small>
+                  </div>
                 </li>
               );
             })}
           </ol>
 
-          <blockquote className="case-quote">{exampleClaim}</blockquote>
+          <div className="case-claim-box">
+            <span className="tile-label">Claim under review</span>
+            <blockquote className="case-quote">{exampleClaim}</blockquote>
+          </div>
 
           {result?.next_step && sampleSteps[result.next_step]?.whatChanged && (
             <p className="change-note" role="status">
@@ -144,7 +160,10 @@ export function SampleWorkflow({
 
         {result && (
           <section className="card" aria-label="Claim review">
-            <h2>Claim review</h2>
+            <div className="card-header">
+              <h2>Claim review ({result.verdicts.length} atomic claims)</h2>
+              <span className="meta-pill">Investigation #{result.id}</span>
+            </div>
             {result.stale && (
               <div role="alert" className="alert-box">
                 <p>The evidence changed after this investigation. Re-run it before preparing a draft.</p>
@@ -157,10 +176,11 @@ export function SampleWorkflow({
               <article key={v.key ?? i} className="claim">
                 <div className="claim-header">
                   <span className={'status ' + v.status.split(' ')[0]}>{v.status}</span>
+                  {v.key && <span className="meta-pill">Rule key: {v.key}</span>}
                 </div>
                 <h3>{v.claim}</h3>
                 <p>{v.reason}</p>
-                <CitationsList citations={v.citations} />
+                <CitationsList citations={v.citations} defaultOpen={v.status !== 'supported'} />
               </article>
             ))}
           </section>
@@ -170,65 +190,101 @@ export function SampleWorkflow({
       <aside className="stack">
         {result && (
           <section className="card" aria-label="Expense decisions">
-            <h2>Expense decisions</h2>
-            <p>
+            <div className="card-header">
+              <h2>Expense decisions</h2>
+              <span className={'status ' + (allowedCount > 0 ? 'supported' : 'insufficient')}>
+                {allowedCount} / {result.items?.length ?? 0} allowed
+              </span>
+            </div>
+            <p className="muted-note">
               {allowedCount > 0
-                ? `${allowedCount} of ${result.items?.length ?? 0} verified expense${allowedCount === 1 ? '' : 's'} can enter a simulated draft.`
+                ? 'Verified expenses below can enter a simulated draft. Held items wait until every dependency is satisfied.'
                 : 'Hold the draft until written event approval and the required expense evidence are available.'}
             </p>
-            <ul className="expenses">
+
+            <div className="expense-matrix">
               {(result.items ?? []).map((item) => (
-                <li key={item.item}>
-                  <strong>{item.item === 'train' ? 'Train fare' : 'Hotel'}</strong>
-                  <span>{money.format(item.amount)}</span>
-                  <span className={'status ' + (item.allowed ? 'supported' : 'insufficient')}>
-                    {item.allowed ? 'Allowed' : 'Held'}
-                  </span>
+                <div key={item.item} className={'expense-card ' + (item.allowed ? 'exp-ok' : 'exp-held')}>
+                  <div className="expense-card-head">
+                    <div>
+                      <strong>{item.item === 'train' ? 'Train fare' : 'Hotel stay'}</strong>
+                      <span className="expense-amount">{money.format(item.amount)}</span>
+                    </div>
+                    <span className={'status ' + (item.allowed ? 'supported' : 'insufficient')}>
+                      {item.allowed ? 'Allowed' : 'Held'}
+                    </span>
+                  </div>
+                  <ul className="dep-list" aria-label="Required evidence">
+                    {item.dependencies.map((dep) => {
+                      const satisfied = verdictStatusByKey.get(dep) === 'supported';
+                      return (
+                        <li key={dep} className={satisfied ? 'dep-ok' : 'dep-miss'}>
+                          <span aria-hidden="true">{satisfied ? '✓' : '✗'}</span>
+                          <span>{DEPENDENCY_LABELS[dep] ?? dep}</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
                   {item.next_steps && item.next_steps.length > 0 && (
                     <small className="expense-step">
-                      <strong>Why held / next step:</strong> {item.next_steps.join(' ')}
+                      <strong>Next step:</strong> {item.next_steps.join(' ')}
                     </small>
                   )}
-                  {item.allowed && (
-                    <small className="expense-step supported-note">
-                      Dependencies satisfied: {item.dependencies.join(', ')}.
-                    </small>
-                  )}
-                </li>
+                </div>
               ))}
-            </ul>
-            <label className="checkbox">
-              <input
-                type="checkbox"
-                checked={authorized}
-                disabled={allowedCount === 0}
-                onChange={(e) => onSetAuthorized(e.target.checked)}
-              />{' '}
-              I authorize this simulated draft
-            </label>
-            <button
-              className="primary"
-              disabled={busy || !authorized || allowedCount === 0}
-              onClick={onPrepareDraft}
-            >
-              Prepare draft
-            </button>
-            {allowedCount === 0 && (
-              <small className="muted-note">
-                At least one item must be Allowed before a draft can be prepared.
-              </small>
-            )}
+            </div>
+
+            <div className="draft-box">
+              <label className="checkbox">
+                <input
+                  type="checkbox"
+                  checked={authorized}
+                  disabled={allowedCount === 0}
+                  onChange={(e) => onSetAuthorized(e.target.checked)}
+                />{' '}
+                I authorize this simulated draft (event D-26 only)
+              </label>
+              <button
+                className="primary"
+                disabled={busy || !authorized || allowedCount === 0}
+                onClick={onPrepareDraft}
+              >
+                Prepare simulated draft
+              </button>
+              {allowedCount === 0 && (
+                <small className="muted-note">
+                  At least one expense item must show Allowed before a draft can be prepared.
+                </small>
+              )}
+            </div>
           </section>
         )}
 
         <section className="card">
-          <h2>Sample evidence library</h2>
-          <p className="muted-note">Fictional fixtures used only for this walkthrough. Separate from real college sources.</p>
+          <div className="card-header">
+            <h2>Sample evidence library</h2>
+            <span className="meta-pill">{demoDocs.length} loaded</span>
+          </div>
+          <p className="muted-note">
+            Fictional fixtures used only for this walkthrough. Never mixed into real college answers.
+          </p>
           {demoDocs.length ? (
-            <ul>
-              {demoDocs.map((d) => (
-                <li key={d.id}>{d.title}</li>
-              ))}
+            <ul className="doc-detail-list">
+              {demoDocs.map((d) => {
+                const meta = safeJsonParse(d.metadata);
+                const fixture = typeof meta.fixture === 'string' ? meta.fixture : null;
+                return (
+                  <li key={d.id}>
+                    <div className="doc-detail-head">
+                      <strong>{d.title}</strong>
+                      {fixture && <span className="meta-pill">{fixture}</span>}
+                    </div>
+                    <small>
+                      Doc #{d.id} · Hash <code>{shortDigest(d.digest)}</code> · {d.added} UTC
+                    </small>
+                  </li>
+                );
+              })}
             </ul>
           ) : (
             <p className="muted-note">Start the sample to load the fictional circulars.</p>
@@ -236,7 +292,10 @@ export function SampleWorkflow({
         </section>
 
         <section className="card">
-          <h2>Audit history</h2>
+          <div className="card-header">
+            <h2>Audit history</h2>
+            <span className="meta-pill">{demoHistory.length} events</span>
+          </div>
           {demoHistory.length ? (
             <ul className="audit-list">
               {demoHistory.map((entry) => (
@@ -245,7 +304,7 @@ export function SampleWorkflow({
                     <span>
                       <strong>#{entry.id}</strong> · {entry.kind}
                     </span>
-                    <small>{entry.added} UTC</small>
+                    <small>{entry.added} UTC · Inspect →</small>
                   </button>
                 </li>
               ))}
