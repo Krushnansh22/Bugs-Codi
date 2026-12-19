@@ -48,7 +48,7 @@ interface Turn {
 
 function activityLabel(event: SourceActivity) {
   if (event.operation === 'index') return event.method === 'olostep'
-    ? 'Found via Olostep · Indexed by TruthEngine' : 'Fetched directly · Indexed by TruthEngine';
+    ? 'Found via Olostep · Indexed by TrustIssue' : 'Fetched directly · Indexed by TrustIssue';
   if (event.method === 'direct' && event.operation === 'catalog') {
     return event.state === 'started' ? 'Checking the hosted Documents catalog…'
       : event.state === 'succeeded' ? 'Checked the hosted Documents catalog' : 'Hosted Documents catalog unavailable';

@@ -22,7 +22,7 @@ This starter knowledge base covers official public information for students. The
 
 **Does Pallotti pay train fare for every competition participant?** Page 2 of the 2025–26 student R&D policy describes travel support limited to second-class railway fare for one registered student author per paper at a qualifying conference. The policy has a separate provision for registration fees for certain ranked paper or poster presenters. For an individual case, check the applicable academic year, event and presenter eligibility, and approval and expense records. The conference clause alone does not establish hotel reimbursement. [Students’ R&D Policy 2025–26, page 2](https://stvincentngp.edu.in/documents/R%26D/Students-R%26D-policy-2025-2026.pdf#page=2)
 
-## Add sources to TruthEngine
+## Add sources to TrustIssue
 
 1. In **College evidence**, upload official PDFs so the app can cite their page numbers.
 2. For public web pages, paste the official URL into **Import with Olostep**. Use **Search with Olostep** to find an updated circular on the college domain, then review and import the result.

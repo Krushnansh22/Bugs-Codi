@@ -1,8 +1,8 @@
-# TruthEngine usability and product roadmap
+# TrustIssue usability and product roadmap
 
 ## What works today
 
-TruthEngine has two workflows. **Fictional demo** shows why a simulated travel expense is held or released. **College evidence** checks a written recommendation against indexed sources using Groq, Ollama, or a configured hosted model. A reviewer can upload a document or use Olostep to discover and import an official web page.
+TrustIssue has two workflows. **Fictional demo** shows why a simulated travel expense is held or released. **College evidence** checks a written recommendation against indexed sources using Groq, Ollama, or a configured hosted model. A reviewer can upload a document or use Olostep to discover and import an official web page.
 
 The home screen now offers a guided sample, a searchable college directory, and an expense evidence checklist. The advanced model check remains available under expenses. College verdicts are advisory. Draft controls are available in the fictional workflow.
 

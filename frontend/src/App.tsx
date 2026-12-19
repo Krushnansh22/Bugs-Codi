@@ -53,7 +53,7 @@ function RoleEntry() {
 
   return (
     <main className="role-entry">
-      <h1><BrandMarkIcon size={24} /> TruthEngine</h1>
+      <h1><BrandMarkIcon size={24} /> TrustIssue</h1>
       <h2>Choose your role</h2>
       <div className="role-options">
         <button className="role-option" type="button" disabled={busy} onClick={() => enter('viewer')}>
@@ -310,7 +310,7 @@ function Dashboard({ page }: { page: Exclude<Page, 'login'> }) {
         <div className="site-header-inner">
           <div className="brand-block">
             <span className="brand-mark" aria-hidden="true"><BrandMarkIcon size={17} /></span>
-            <span className="brand-name">TruthEngine</span>
+            <span className="brand-name">TrustIssue</span>
             <span className="env-pill">{reviewer ? 'Reviewer · Demo' : 'Viewer'}</span>
           </div>
           <div className="header-meta">

@@ -1,4 +1,4 @@
-# TruthEngine for Pallotti College, Nagpur
+# TrustIssue for Pallotti College, Nagpur
 
 Student chatbot for college rules, scholarships, and student services. It cites public Pallotti and MahaDBT sources. The fictional travel reimbursement demo shows how the evidence gateway controls a simulated draft.
 
@@ -75,7 +75,7 @@ Ask **List scholarship schemes for OBC students**, or use SC, ST, VJNT, SBC, or 
 
 ## Curriculum documents demo
 
-1. Open [Documents](http://127.0.0.1:8000/documents) on the running TruthEngine server. Upload a text-based curriculum PDF with a course name and academic year.
+1. Open [Documents](http://127.0.0.1:8000/documents) on the running TrustIssue server. Upload a text-based curriculum PDF with a course name and academic year.
 2. Once it imports, ask a course question in **Ask Pallotti**, for example “How many credits is Data Structures in 2026–27?” A PDF containing `Credits: 3` supports this question even without a model. The citation starts **Unverified**.
 3. Select **Verify** on that version in Documents, then click **Ask again** to see the **Verified** citation.
 4. Upload a revision for the same course and year with `Credits: 4`. Ask again to see the new answer with an **Unverified** citation. Select **Reject** to restore the last verified version. If there is no verified version, chat reports that no usable curriculum source is available. Rejected versions stay in the document history.
@@ -86,4 +86,4 @@ Uploads trigger a background sync. A curriculum question can retry pending impor
 
 ### Standalone Vercel Documents site
 
-Deploy [`documents-site`](documents-site/README.md) as a separate Vercel project with its own database. Set `CURRICULUM_SITE_ORIGIN` locally so TruthEngine pulls from the hosted catalog.
+Deploy [`documents-site`](documents-site/README.md) as a separate Vercel project with its own database. Set `CURRICULUM_SITE_ORIGIN` locally so TrustIssue pulls from the hosted catalog.

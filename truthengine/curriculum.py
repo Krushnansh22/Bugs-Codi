@@ -233,7 +233,7 @@ input {{border:1px solid #88958c;max-width:100%}} button {{border:1px solid #245
 button.secondary {{background:white;color:#842e35;border-color:#a3676d;margin-left:6px}} article {{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}}
 .review {{display:grid;gap:8px;justify-items:start;align-content:start}} .badge {{background:#fff2ce;color:#634400;padding:4px 9px;border-radius:20px}}
 .verified {{background:#ddf5e4;color:#20553a}} .rejected,.error {{color:#842e35}} .rejected {{background:#fce1e3}}
-</style></head><body><main><header><h1>Curriculum documents</h1><a href="/">Back to TruthEngine</a></header>
+</style></head><body><main><header><h1>Curriculum documents</h1><a href="/">Back to TrustIssue</a></header>
 <section><h2>Upload a curriculum PDF</h2>{error}<form class="upload" method="post" action="/documents/upload" enctype="multipart/form-data">
 <label>Course <input name="course" required maxlength="120" placeholder="Data Structures"></label>
 <label>Academic year <input name="year" required maxlength="10" placeholder="2026–27"></label>

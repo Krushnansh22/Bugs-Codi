@@ -64,7 +64,7 @@ export function QuestionsWorkflow({
             <span className="status supported">Offline directory ready</span>
           </div>
           <p className="muted-note">
-            Ask a natural-language question and filter by academic year. TruthEngine checks the built-in official directory and approved evidence library first.
+            Ask a natural-language question and filter by academic year. TrustIssue checks the built-in official directory and approved evidence library first.
           </p>
 
           <form

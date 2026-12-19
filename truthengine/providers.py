@@ -34,7 +34,7 @@ def setting(name, default=""):
 
 
 def request(url, payload, token="", timeout=12):
-    headers = {"Content-Type": "application/json", "User-Agent": "TruthEngine/1.0", "Accept": "application/json"}
+    headers = {"Content-Type": "application/json", "User-Agent": "TrustIssue/1.0", "Accept": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     req = Request(url, json.dumps(payload).encode(), headers=headers)

@@ -76,7 +76,7 @@ def is_pdf(url):
 
 def download(url, timeout=12):
     url = official_url(url, PUBLIC_HOSTS)
-    req = Request(url, headers={"User-Agent": "TruthEngine public policy reader/1.0"})
+    req = Request(url, headers={"User-Agent": "TrustIssue public policy reader/1.0"})
     with build_opener(OfficialRedirect).open(req, timeout=timeout) as response:
         final = official_url(response.geturl(), PUBLIC_HOSTS)
         data = response.read(MAX_BYTES + 1)

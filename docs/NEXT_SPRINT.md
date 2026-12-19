@@ -1,4 +1,4 @@
-# TruthEngine next sprint · Three-developer handoff
+# TrustIssue next sprint · Three-developer handoff
 
 Deliver a local app where a Pallotti student can ask a college question, read a cited answer from official evidence, and see what to do next when that evidence is missing. The guided sample, college directory, and expense checklist are the starting point.
 

@@ -148,7 +148,7 @@ upload.addEventListener('submit', event => {
   update(upload.querySelector('button'), async () => {
     await api('upload', { method: 'POST', body });
     upload.reset();
-  }, 'PDF uploaded. Local TruthEngine can now sync it.');
+  }, 'PDF uploaded. Local TrustIssue can now sync it.');
 });
 
 search.addEventListener('input', render);

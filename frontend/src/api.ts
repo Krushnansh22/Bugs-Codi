@@ -83,7 +83,7 @@ export async function apiFetch<T = any>(path: string, body?: object | FormData, 
   } catch {
     throw new ApiError(
       0,
-      'Cannot reach the TruthEngine server. Confirm the local backend is running on port 8000, then retry.',
+      'Cannot reach the TrustIssue server. Confirm the local backend is running on port 8000, then retry.',
     );
   }
 
@@ -117,7 +117,7 @@ export function formatRecoveryMessage(error: unknown, context?: string): string 
   const lower = raw.toLowerCase();
 
   if (context === 'claim-intake' && error instanceof ApiError && (error.status === 404 || error.status === 405)) {
-    return 'The local server is running an older version of the claim workflow. Restart TruthEngine, then retry your last message.';
+    return 'The local server is running an older version of the claim workflow. Restart TrustIssue, then retry your last message.';
   }
   if (lower.includes('groq_api_key')) {
     return 'Groq is not configured yet. Add GROQ_API_KEY to the server .env file, or switch to Local · Ollama. The directory and sample still work without keys.';

@@ -301,7 +301,7 @@ describe('claim intake', () => {
       return mockJsonResponse(405, {detail: 'Method Not Allowed'});
     };
     await assert.rejects(previewStudentClaim('Bus fare ₹650'), error => {
-      assert.match(formatRecoveryMessage(error, 'claim-intake'), /Restart TruthEngine/);
+      assert.match(formatRecoveryMessage(error, 'claim-intake'), /Restart TrustIssue/);
       return true;
     });
   });

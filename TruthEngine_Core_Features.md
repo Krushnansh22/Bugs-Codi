@@ -1,4 +1,4 @@
-# TruthEngine — Core Feature Specification
+# TrustIssue — Core Feature Specification
 
 **Problem statement:** AI-01 | Agentic Arena, TECHNEX’26
 

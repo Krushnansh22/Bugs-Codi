@@ -25,7 +25,7 @@ from .staff_sources import router as staff_sources_router
 from .student_claims import FINAL_STATUSES, claim_detail, claim_state, claim_version, list_claims, record_closure
 from .workflow import demo_floor, demo_investigation, log, seed, verify
 
-app = FastAPI(title="TruthEngine · Pallotti")
+app = FastAPI(title="TrustIssue · Pallotti")
 app.include_router(chat_router)
 app.include_router(demo_session_router)
 app.include_router(curriculum_router)
