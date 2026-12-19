@@ -14,7 +14,13 @@ npm run build --prefix frontend
 .venv/bin/uvicorn truthengine.api:app --host 127.0.0.1 --port 8000
 ```
 
-Open http://127.0.0.1:8000. Load the fictional case, add approval and the ticket, then add the unsigned note and accommodation policy. Use a fresh `TRUTHENGINE_DB` path to replay from an empty workspace. The default database is `.truthengine/workspace.db`.
+Open http://127.0.0.1:8000 and choose a workflow:
+
+- **Try a sample** walks through the fictional case and the evidence it needs. **Restart sample** resets the active case and keeps previous audit entries.
+- **Ask about Pallotti** searches the built-in college directory and locally uploaded evidence. It works without an LLM API key. Olostep can find and import additional official pages.
+- **Check an expense** returns an evidence checklist for the event and expense. The advanced recommendation check uses the chosen model and uploaded evidence.
+
+The default database is `.truthengine/workspace.db`.
 
 ## College evidence
 
@@ -41,3 +47,4 @@ npm run build --prefix frontend
 
 - [Pallotti College knowledge base](docs/PALLOTTI_KNOWLEDGE_BASE.md)
 - [Usability and product roadmap](docs/ROADMAP.md)
+- [Next sprint · Three-developer handoff](docs/NEXT_SPRINT.md)
