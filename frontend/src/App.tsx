@@ -3,13 +3,13 @@ import {
   DEFAULT_PROVIDERS,
   approveSourceSnapshot,
   buildAnswerFromKnowledge,
+  fetchCollegeAnswer,
+  fetchKnowledge,
   checkExpense,
   createSimulatedDraft,
   fetchAuditDetail,
-  fetchCollegeAnswer,
   fetchDocuments,
   fetchHistory,
-  fetchKnowledge,
   fetchProvidersStatus,
   fetchSourcesOverview,
   formatRecoveryMessage,
@@ -41,6 +41,7 @@ import {
   SparklesIcon,
   WalletIcon,
 } from './components/Icons';
+import { StudentChat } from './components/StudentChat';
 import { QuestionsWorkflow } from './components/QuestionsWorkflow';
 import { SampleWorkflow } from './components/SampleWorkflow';
 import { SourceReviewView } from './components/SourceReviewView';
@@ -94,13 +95,13 @@ const WORKFLOWS: ReadonlyArray<WorkflowDef> = [
   {
     id: 'questions',
     code: '02 · Knowledge & citations',
-    title: 'Ask about Pallotti',
-    badge: 'Offline directory ready',
+    title: 'Ask Pallotti',
+    badge: 'Cited student answers',
     badgeTone: 'supported',
     icon: SparklesIcon,
     accent: 'navy',
     description:
-      'Ask questions about fees, academic regulations, hostels, placements, R&D travel funding, and campus contacts.',
+      'Get answers about college rules, scholarships, and student services.',
     highlights: [
       'Academic year matching & mismatch warnings',
       'Inline official excerpts and direct source links',
@@ -128,7 +129,7 @@ const WORKFLOWS: ReadonlyArray<WorkflowDef> = [
   {
     id: 'sources',
     code: '04 · Snapshot governance',
-    title: 'Review sources',
+    title: 'Staff sources',
     badge: 'Version control',
     badgeTone: 'insufficient',
     icon: LayersIcon,
@@ -194,7 +195,8 @@ const INITIAL_SOURCES: SourcesOverview = {
 };
 
 export function App() {
-  const [mode, setMode] = useState<WorkflowId | null>(null);
+  const [mode, setMode] = useState<WorkflowId | null>('questions');
+  const [showDirectory, setShowDirectory] = useState(false);
   const [question, setQuestion] = useState('');
   const [academicYear, setAcademicYear] = useState('');
   const [answerResult, setAnswerResult] = useState<CollegeAnswerResponse | null>(null);
@@ -271,19 +273,15 @@ export function App() {
 
   function navigate(next: WorkflowId | null) {
     setMode(next);
+    setShowDirectory(false);
     setNotice(null);
-    if (next === 'questions' && !answerResult) {
-      run(async () => {
-        const data = await fetchKnowledge('');
-        setAnswerResult(buildAnswerFromKnowledge('', data, academicYear));
-      });
-    }
     window.requestAnimationFrame(() => headingRef.current?.focus());
   }
 
   function launchTopicQuestion(query: string) {
     setQuestion(query);
     setMode('questions');
+    setShowDirectory(true);
     setNotice(null);
     run(async () => {
       setAnswerResult(await fetchCollegeAnswer(query, academicYear || undefined));
@@ -342,23 +340,20 @@ export function App() {
 
   function handleImportPage(pageUrl: string) {
     return run(async () => {
-      await importOfficialUrl(pageUrl);
+      await importOfficialUrl(pageUrl, mode === 'sources');
       setCollegeResult(null);
       setImportUrl('');
-      if (mode === 'questions' && question.trim()) {
-        setAnswerResult(await fetchCollegeAnswer(question, academicYear || undefined));
-      }
       setNotice({ kind: 'info', text: 'Official page saved to the evidence library for review.' });
     });
   }
 
-  function handleUploadFile(form: HTMLFormElement) {
+  function handleUploadFile(form: HTMLFormElement, staff = false) {
     const body = new FormData(form);
     return run(async () => {
-      await uploadDocument(body);
+      await uploadDocument(body, staff);
       setCollegeResult(null);
       form.reset();
-      setNotice({ kind: 'info', text: 'Document uploaded and indexed.' });
+      setNotice({ kind: 'info', text: staff ? 'Notice uploaded. Review the website and approve it to update chat.' : 'Document uploaded and indexed.' });
     });
   }
 
@@ -569,7 +564,7 @@ export function App() {
           </nav>
         )}
 
-        <StatusStrip
+        {mode !== 'questions' && <StatusStrip
           providersStatus={providersStatus}
           sourcesOverview={sourcesOverview}
           history={history}
@@ -577,7 +572,7 @@ export function App() {
           onRefreshStatus={() => run(async () => undefined)}
           onSelectAudit={handleSelectAudit}
           busy={busy}
-        />
+        />}
 
         {notice && (
           <p
@@ -694,7 +689,11 @@ export function App() {
                   <button
                     type="button"
                     className="inline-link-btn"
-                    onClick={() => navigate('questions')}
+                    onClick={() => {
+                      setMode('questions');
+                      setShowDirectory(true);
+                      handleBrowseAll();
+                    }}
                   >
                     Browse all 8 topics →
                   </button>
@@ -808,7 +807,12 @@ export function App() {
           </div>
         )}
 
-        {mode === 'questions' && (
+        <div hidden={mode !== 'questions' || showDirectory}><StudentChat /></div>
+        {mode === 'questions' && showDirectory && (
+          <>
+          <div className="actions">
+            <button type="button" onClick={() => setShowDirectory(false)}>Back to chat</button>
+          </div>
           <QuestionsWorkflow
             question={question}
             academicYear={academicYear}
@@ -826,6 +830,7 @@ export function App() {
             onImportUrl={handleImportPage}
             onOpenUploadSources={() => navigate('sources')}
           />
+          </>
         )}
 
         {mode === 'sample' && (
@@ -886,7 +891,7 @@ export function App() {
             importUrl={importUrl}
             onChangeImportUrl={setImportUrl}
             onImportPage={handleImportPage}
-            onUploadFile={handleUploadFile}
+            onUploadFile={(form) => handleUploadFile(form, true)}
             onApprove={handleApproveSnapshot}
             onRefresh={() => run(async () => undefined)}
           />

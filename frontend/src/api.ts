@@ -18,6 +18,11 @@ import type {
   Topic,
 } from './types';
 
+export function comparePortalLinks(before?: string, after?: string) {
+  if (!before || !after || before === after) return null;
+  return { before, after };
+}
+
 export const KNOWN_ACADEMIC_YEARS = ['2026–27', '2025–26', '2024–25', '2023–24'] as const;
 
 export const DEFAULT_PROVIDERS: ProviderInfo[] = [
@@ -483,7 +488,9 @@ export async function fetchSourcesOverview(existingDocs?: DocumentRecord[]): Pro
         previous_version_id:
           typeof s.previous_version_id === 'number' ? s.previous_version_id : null,
         scope: typeof s.scope === 'string' ? s.scope : 'college',
-        review_supported: true,
+        review_supported: s.review_supported ?? true,
+        portal_url: typeof s.portal_url === 'string' ? s.portal_url : null,
+        review_excerpt: typeof s.review_excerpt === 'string' ? s.review_excerpt : null,
       };
     });
     return { live: true, snapshots };
@@ -548,12 +555,12 @@ export async function fetchAuditDetail(entry: HistoryEntry): Promise<AuditDetail
   };
 }
 
-export async function uploadDocument(formData: FormData): Promise<{ id: number; revision: number }> {
-  return apiFetch('/documents', formData);
+export async function uploadDocument(formData: FormData, staff = false): Promise<{ id: number; revision: number }> {
+  return apiFetch(staff ? '/documents?staff=true' : '/documents', formData);
 }
 
-export async function importOfficialUrl(url: string): Promise<{ id: number; revision: number }> {
-  return apiFetch('/import', { url });
+export async function importOfficialUrl(url: string, staff = false): Promise<{ id: number; revision: number }> {
+  return apiFetch(staff ? '/import?staff=true' : '/import', { url });
 }
 
 export async function searchOfficialPages(query: string): Promise<SearchResult[]> {

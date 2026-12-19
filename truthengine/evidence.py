@@ -20,6 +20,15 @@ CREATE TABLE IF NOT EXISTS passages (
  locator TEXT NOT NULL, body TEXT NOT NULL
 );
 CREATE VIRTUAL TABLE IF NOT EXISTS passage_search USING fts5(body);
+CREATE TABLE IF NOT EXISTS public_source_heads (
+ source TEXT PRIMARY KEY, document_id INTEGER NOT NULL REFERENCES documents(id), checked_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS scholarship_portal_notices (
+ id INTEGER PRIMARY KEY, document_id INTEGER NOT NULL UNIQUE REFERENCES documents(id),
+ passage_id INTEGER NOT NULL REFERENCES passages(id), year TEXT NOT NULL, url TEXT NOT NULL,
+ previous_id INTEGER REFERENCES scholarship_portal_notices(id), approved_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS scholarship_notice_year ON scholarship_portal_notices(year, id);
 CREATE TABLE IF NOT EXISTS history (
  id INTEGER PRIMARY KEY, scope TEXT NOT NULL, kind TEXT NOT NULL,
  payload TEXT NOT NULL, added TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP

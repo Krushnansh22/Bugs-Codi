@@ -1,9 +1,18 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
-import {
+import { readFileSync } from 'node:fs';
+import ts from 'typescript';
+
+const source = readFileSync(new URL('../src/api.ts', import.meta.url), 'utf8');
+const compiled = ts.transpileModule(source, {compilerOptions: {
+  module: ts.ModuleKind.ESNext,
+  target: ts.ScriptTarget.ES2022,
+}}).outputText;
+const {
   ApiError,
   adaptDocumentsToSnapshots,
   buildAnswerFromKnowledge,
+  comparePortalLinks,
   extractAcademicYear,
   fetchAuditDetail,
   fetchCollegeAnswer,
@@ -11,7 +20,7 @@ import {
   fetchSourcesOverview,
   formatRecoveryMessage,
   shortDigest,
-} from '../src/api.ts';
+} = await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));
 
 const originalFetch = globalThis.fetch;
 
@@ -270,4 +279,12 @@ describe('source review & audit detail contracts', () => {
     assert.equal(detail.verdicts?.length, 1);
     assert.equal(detail.items?.[0].allowed, true);
   });
+});
+
+it('shows a before and after comparison only when the scholarship destination changed', () => {
+  const before = 'https://mahadbt2.maharashtra.gov.in/';
+  const after = 'https://stvincentngp.edu.in/test-scholarship-portal';
+  assert.equal(comparePortalLinks(undefined, after), null);
+  assert.equal(comparePortalLinks(before, before), null);
+  assert.deepEqual(comparePortalLinks(before, after), {before, after});
 });

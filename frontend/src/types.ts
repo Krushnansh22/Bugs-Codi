@@ -142,6 +142,8 @@ export interface SourceSnapshot {
   scope?: string;
   /** True if backed by the review API, false if adapted from /api/documents. */
   review_supported: boolean;
+  portal_url?: string | null;
+  review_excerpt?: string | null;
 }
 
 export interface SourcesOverview {

@@ -6,6 +6,8 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from .evidence import ROOT
 
 HOSTS = {"stvincentngp.edu.in", "www.stvincentngp.edu.in"}
+SCHOLARSHIP_HOSTS = {"mahadbt.maharashtra.gov.in", "www.mahadbt.maharashtra.gov.in",
+                     "mahadbt2.maharashtra.gov.in"}
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -34,47 +36,54 @@ def request(url, payload, token="", timeout=12):
         return json.loads(response.read(5 * 1024 * 1024 + 1))
 
 
-def official_url(url):
+def official_url(url, hosts=HOSTS):
     target = urlsplit(url.strip())
-    if (target.scheme != "https" or target.hostname not in HOSTS
+    if (target.scheme != "https" or target.hostname not in hosts
             or target.username or target.password or target.port not in (None, 443)
             or "\\" in url or any(char.isspace() for char in url.strip())):
-        raise ValueError("Enter an HTTPS URL on the official Pallotti College domain.")
+        raise ValueError("Enter an HTTPS URL on an approved official domain.")
     return target._replace(fragment="").geturl()
 
 
-def olostep(endpoint, payload):
+def olostep(endpoint, payload, timeout=12):
     key = setting("OLOSTEP_API_KEY")
     if not key:
         raise ValueError("Olostep needs OLOSTEP_API_KEY in the server configuration.")
     try:
-        return request("https://api.olostep.com/v1/" + endpoint, payload, key)
+        return request("https://api.olostep.com/v1/" + endpoint, payload, key, timeout)
     except (OSError, ValueError) as error:
         raise ValueError(f"Olostep {endpoint} request failed.") from error
 
 
-def search_policy(query):
+def search_policy(query, *, hosts=HOSTS, limit=5, timeout=12):
+    return search_official(f"SVPCET official policy {query}", hosts, limit, timeout)
+
+
+def search_official(query, hosts, limit=2, timeout=8):
     data = olostep("searches", {
-        "query": f"site:stvincentngp.edu.in SVPCET official policy {query}", "limit": 5, "include_domains": sorted(HOSTS),
-    })
+        "query": query, "limit": limit, "include_domains": sorted(hosts),
+    }, **({"timeout": timeout} if timeout != 12 else {}))
     links = []
     for link in data.get("result", {}).get("links", []):
         try:
-            url = official_url(link["url"])
+            url = official_url(link["url"], hosts)
         except (KeyError, ValueError, TypeError):
             continue
         links.append({"url": url, "title": link.get("title") or url})
-    return links[:5]
+    return links[:limit]
 
 
-def scrape_policy(url):
-    url = official_url(url)
-    data = olostep("scrapes", {"url_to_scrape": url, "formats": ["markdown"]})
+def scrape_policy(url, hosts=HOSTS, *, timeout=12, refresh=False):
+    url = official_url(url, hosts)
+    payload = {"url_to_scrape": url, "formats": ["markdown"]}
+    if refresh:
+        payload["max_age"] = 0
+    data = olostep("scrapes", payload, **({"timeout": timeout} if timeout != 12 else {}))
     result = data.get("result") or data
-    final_url = result.get("url") or result.get("final_url") or data.get("url") or data.get("url_to_scrape")
+    final_url = result.get("final_url") or data.get("final_url") or result.get("url") or data.get("url") or data.get("url_to_scrape")
     if not final_url:
         raise ValueError("Olostep did not report the page URL, so its origin could not be verified.")
-    final_url = official_url(final_url)
+    final_url = official_url(final_url, hosts)
     body = result.get("markdown_content") or data.get("markdown_content")
     if not isinstance(body, str) or not body.strip():
         raise ValueError("Olostep returned no readable text for this page.")

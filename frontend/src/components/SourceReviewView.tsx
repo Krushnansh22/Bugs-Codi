@@ -200,16 +200,26 @@ export function SourceReviewView({
                           title={
                             snap.review_supported
                               ? 'Approve this snapshot for student college questions'
-                              : 'Connect /api/sources/{id}/approve to enable snapshot approval'
+                              : 'Add one academic year and a clear official scholarship application URL'
                           }
                           onClick={() => onApprove(snap)}
                         >
-                          Approve snapshot
+                          Approve for chat
                         </button>
                       )}
                     </div>
 
                     <p className="muted-note eligibility-note">{ELIGIBILITY_NOTES[snap.status]}</p>
+
+                    {snap.portal_url && (
+                      <div className="change-note">
+                        <strong>Application website</strong>
+                        <p><a href={snap.portal_url} target="_blank" rel="noreferrer">{snap.portal_url}</a></p>
+                        {snap.review_excerpt && (
+                          <details><summary>Read the notice passage</summary><blockquote>{snap.review_excerpt}</blockquote></details>
+                        )}
+                      </div>
+                    )}
 
                     {snap.change_summary && (
                       <p className="change-note">
@@ -261,7 +271,7 @@ export function SourceReviewView({
           <section className="card">
             <h2>Add an official source</h2>
             <p className="muted-note">
-              Upload a downloaded Pallotti PDF for page-level citations, or import a public web page.
+              Upload an official scholarship notice with one academic year and the new HTTPS website. Review the extracted destination, then approve it to update student chat.
             </p>
             <form
               onSubmit={(e) => {
@@ -298,7 +308,7 @@ export function SourceReviewView({
           <section className="card">
             <h2>Reviewer checklist</h2>
             <ul className="checklist">
-              <li>Confirm the URL belongs to <code>stvincentngp.edu.in</code>.</li>
+              <li>Confirm the application URL belongs to Pallotti or MahaDBT.</li>
               <li>Verify the stated academic year or effective date matches student queries.</li>
               <li>Check whether the content hash changed from a superseded version.</li>
               <li>Approve only official public policies here; keep personal receipts separate.</li>

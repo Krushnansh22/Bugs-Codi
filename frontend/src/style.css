@@ -2464,3 +2464,21 @@ summary {
     scroll-behavior: auto !important;
   }
 }
+
+.student-chat{max-width:800px;margin:0 auto 34px;display:grid;gap:18px}
+.chat-suggestions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.chat-suggestions button{min-height:108px;text-align:left;display:grid;align-content:start;gap:7px;padding:14px}
+.chat-suggestions strong{color:var(--green)}.chat-suggestions span{font-size:.92rem}
+.chat-transcript{display:grid;gap:20px}.chat-turn{display:grid;gap:10px}.chat-question{justify-self:end;max-width:min(90%,540px);margin:0;background:#e2f1ed;border-radius:14px 14px 3px 14px;padding:10px 14px;overflow-wrap:anywhere;white-space:pre-wrap}
+.chat-reply,.chat-composer{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
+.chat-reply p{white-space:pre-wrap;overflow-wrap:anywhere}.chat-next{color:#315365}.chat-meta,.chat-options small,.chat-references small{color:#506471;font-size:.84rem}
+.chat-references{border-top:1px solid var(--line);padding-top:10px}.chat-references h2{font-size:.93rem}.chat-references details{padding:4px 0}
+.chat-references a{display:inline-block;margin-bottom:5px}.chat-references blockquote{margin:5px 0}
+.chat-input-row{display:flex;align-items:center;gap:8px}.chat-input-row input{flex:1;min-width:0}
+.chat-options{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 12px}.chat-options small{margin-right:auto}.chat-options select{margin-top:4px}.chat-working{color:#506471}
+@media(max-width:650px){.chat-suggestions{grid-template-columns:1fr}.chat-suggestions button{min-height:0}.chat-composer,.chat-reply{padding:12px}}
+.chat-portal{display:grid;gap:4px;margin:13px 0;padding:12px;border-radius:9px;background:#e7f3ef}
+.chat-portal-link{font-weight:700}.chat-portal span,.chat-change dd{font-size:.86rem;overflow-wrap:anywhere}
+.chat-change{margin:12px 0;padding:10px 12px;border:1px solid #b6d4cb;border-radius:8px}
+.chat-change dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 10px;margin:6px 0 0}.chat-change dt{font-size:.86rem;font-weight:650}.chat-change dd{margin:0}
+.chat-choices{display:flex;flex-wrap:wrap;gap:8px}.chat-recheck{margin-top:10px}.chat-transcript{max-height:58vh;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}

@@ -10,11 +10,15 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from .chat import router as chat_router
 from .evidence import MAX_BYTES, ROOT, add, database, retrieve, revision
 from .providers import groq_key, scrape_policy, search_policy
+from .staff_sources import router as staff_sources_router
 from .workflow import demo_floor, demo_investigation, log, seed, verify
 
 app = FastAPI(title="TruthEngine · Pallotti")
+app.include_router(chat_router)
+app.include_router(staff_sources_router)
 
 class Investigation(BaseModel):
     answer: str = Field(min_length=1, max_length=5000)
@@ -39,28 +43,30 @@ def documents():
 
 
 @app.post("/api/documents")
-def upload(file: UploadFile = File(...)):
+def upload(file: UploadFile = File(...), staff: bool = False):
     title = Path(file.filename or "").name
     if Path(title).suffix.lower() not in {".pdf", ".txt", ".md"}:
         raise HTTPException(400, "Upload a PDF, text, or Markdown file.")
     try:
         with database() as db:
             db.execute("BEGIN IMMEDIATE")
-            doc = add(db, "college", title, file.file.read(MAX_BYTES + 1))
-            return {"id": doc, "revision": revision(db, "college")}
+            scope = "staff_review" if staff else "college"
+            doc = add(db, scope, title, file.file.read(MAX_BYTES + 1))
+            return {"id": doc, "revision": revision(db, scope)}
     except ValueError as error:
         raise HTTPException(400, str(error)) from error
 
 
 @app.post("/api/import")
-def import_url(body: ImportURL):
+def import_url(body: ImportURL, staff: bool = False):
     try:
         url, markdown, request_id = scrape_policy(body.url)
         with database() as db:
             db.execute("BEGIN IMMEDIATE")
-            doc = add(db, "college", "Official web snapshot", markdown.encode(), url,
+            scope = "staff_review" if staff else "college"
+            doc = add(db, scope, "Official web snapshot", markdown.encode(), url,
                       json.dumps(dict(requested_url=body.url, provider_id=request_id)))
-            return {"id": doc, "revision": revision(db, "college")}
+            return {"id": doc, "revision": revision(db, scope)}
     except ValueError as error:
         raise HTTPException(400, str(error)) from error
 

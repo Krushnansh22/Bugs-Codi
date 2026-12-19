@@ -6,7 +6,7 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit --strict --target ES2022 --module ESNext --moduleResolution bundler --skipLibCheck src/types.ts src/api.ts",
-    "test": "node --test tests/contracts.test.mjs"
+    "test": "node tests/contracts.test.mjs"
   },
   "dependencies": {
     "react": "18.3.1",

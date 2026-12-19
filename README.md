@@ -1,6 +1,6 @@
 # TruthEngine for Pallotti College, Nagpur
 
-Local reviewer dashboard for checking AI-generated student travel reimbursement recommendations against evidence. The fictional demo prepares simulated drafts. College evidence investigations produce advisory claim verdicts.
+Student chatbot for college rules, scholarships, and student services. It cites public Pallotti and MahaDBT sources. The fictional travel reimbursement demo shows how the evidence gateway controls a simulated draft.
 
 ## Run locally
 
@@ -11,14 +11,16 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 npm ci --prefix frontend
 npm run build --prefix frontend
+.venv/bin/python -m truthengine.public_sources
 .venv/bin/uvicorn truthengine.api:app --host 127.0.0.1 --port 8000
 ```
 
-Open http://127.0.0.1:8000 and choose a workflow:
+Open http://127.0.0.1:8000 to ask about college rules, scholarships, and student services. Chat grounds answers in the separate public library. If a model is unavailable, the chat answers supported common questions with exact excerpts or returns matching source passages. Choose **Local · Ollama** in the chat's model menu to use local inference. **Staff sources**, **Check an expense**, and **Try a sample** are also available.
 
 - **Try a sample** walks through the fictional case and the evidence it needs. **Restart sample** resets the active case and keeps previous audit entries.
-- **Ask about Pallotti** searches the built-in college directory and locally uploaded evidence. It works without an LLM API key. Olostep can find and import additional official pages.
 - **Check an expense** returns an evidence checklist for the event and expense. The advanced recommendation check uses the chosen model and uploaded evidence.
+
+Run the same preload command to refresh the curated public sources. PDFs retain page numbers. Pages are fetched with Olostep when configured, with a direct official-page fallback during setup. Repeating an unchanged snapshot updates its last checked time without creating another version. Sources that fail to refresh keep their earlier snapshots. Use the same database path for setup and the server.
 
 The default database is `.truthengine/workspace.db`.
 
@@ -35,6 +37,15 @@ College investigations require a configured model. Groq is selected by default. 
 - Hosted inference uses `HOSTED_MODEL_URL` (the API base ending in `/v1` when required), `HOSTED_MODEL_NAME`, and optionally `HOSTED_MODEL_KEY`. A hosted provider receives the recommendation and retrieved passages. Use Ollama for sensitive evidence.
 
 The offline demo uses fixed, cited fixtures and needs neither provider. The college workflow currently uses full-text retrieval and reviewer-driven web imports. Model verdicts cannot authorize drafts.
+
+## Update a scholarship application website
+
+1. In **Ask Pallotti**, ask for the scholarship application website and keep the conversation open.
+2. In **Staff sources**, upload an official PDF or text notice that identifies one academic year and clearly states the new HTTPS application URL on a Pallotti or MahaDBT domain.
+3. Check the extracted website and notice passage, then select **Approve for chat**. The approved notice applies to that year, and earlier staff notices stay in the history.
+4. Return to **Ask Pallotti** and select **Ask again**, or re-enter the same question. A changed link is shown alongside the earlier link. Other academic years keep their own sources.
+
+This is a single-user local workspace. Only publish a real notice after confirming its source and that it is in force. Use a disposable database for test notices.
 
 ## Verify
 
