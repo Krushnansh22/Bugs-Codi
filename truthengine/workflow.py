@@ -29,16 +29,26 @@ def log(db, scope, kind, payload):
     ).lastrowid
 
 
+def demo_floor(db):
+    row = db.execute(
+        "SELECT payload FROM history WHERE scope='demo' AND kind='sample restarted' ORDER BY id DESC LIMIT 1"
+    ).fetchone()
+    return json.loads(row["payload"])["previous_revision"] if row else 0
+
+
 def seed(db, key):
     title, body = DEMO[key]
-    return add(db, "demo", title, body.encode(), metadata=json.dumps({"fixture": key}))
+    floor = demo_floor(db)
+    source = f"sample:{floor}" if floor else ""
+    return add(db, "demo", title, body.encode(), source=source,
+               metadata=json.dumps({"fixture": key}))
 
 
 def demo_verdicts(db):
     rows = db.execute("""
-        SELECT p.id,p.body,p.locator,d.title,d.metadata,d.source FROM passages p
-        JOIN documents d ON d.id=p.document_id WHERE d.scope='demo'
-    """)
+        SELECT p.id,p.body,p.locator,d.title,d.metadata,'' AS source FROM passages p
+        JOIN documents d ON d.id=p.document_id WHERE d.scope='demo' AND d.id>?
+    """, (demo_floor(db),))
     evidence = {json.loads(row["metadata"]).get("fixture"): dict(row) for row in rows}
     mapping = {
         "blanket": ("contradicted", ["restriction"], "The amendment requires written event approval."),
@@ -122,15 +132,24 @@ def verify(db, answer, provider):
 
 def decisions(verdicts):
     statuses = {row.get("key"): row["status"] for row in verdicts}
-    return [
-        dict(item=item, amount=amount, dependencies=DEPENDENCIES[item],
-             allowed=all(statuses.get(key) == "supported" for key in DEPENDENCIES[item]))
-        for item, amount in ITEMS.items()
-    ]
+    steps = {"approval": "Add written event approval.", "train": "Add the qualifying train ticket.",
+             "hotel": "Add an applicable hotel policy and receipt."}
+    items = []
+    for item, amount in ITEMS.items():
+        dependencies = DEPENDENCIES[item]
+        missing = [steps[key] for key in dependencies if statuses.get(key) != "supported"]
+        items.append(dict(item=item, amount=amount, dependencies=dependencies,
+                          allowed=not missing, next_steps=missing))
+    return items
 
 
 def demo_investigation(db):
     verdicts = demo_verdicts(db)
-    result = dict(revision=revision(db, "demo"), verdicts=verdicts, items=decisions(verdicts))
+    floor = demo_floor(db)
+    keys = {json.loads(row[0])["fixture"] for row in db.execute(
+        "SELECT metadata FROM documents WHERE scope='demo' AND id>?", (floor,)
+    )}
+    result = dict(revision=revision(db, "demo"), verdicts=verdicts, items=decisions(verdicts),
+                  next_step=next((key for key in ("approval", "untrusted", "hotel") if key not in keys), None))
     result["id"] = log(db, "demo", "investigation", result)
     return result

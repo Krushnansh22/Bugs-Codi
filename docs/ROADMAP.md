@@ -4,7 +4,9 @@
 
 TruthEngine has two workflows. **Fictional demo** shows why a simulated travel expense is held or released. **College evidence** checks a written recommendation against indexed sources using Groq, Ollama, or a configured hosted model. A reviewer can upload a document or use Olostep to discover and import an official web page.
 
-A first-time student currently has to know which tab to use, which documents to collect, how to phrase a claim, and what to do with the verdict. The college workflow starts with an empty evidence library. Its text box expects a recommendation even when the student only has a question. College verdicts are advisory, while the draft controls are available in the fictional workflow.
+The home screen now offers a guided sample, a searchable college directory, and an expense evidence checklist. The advanced model check remains available under expenses. College verdicts are advisory. Draft controls are available in the fictional workflow.
+
+Next priorities are provider status, primary-source ingestion and version review, and cited answers grounded in imported source passages.
 
 ## P0 · Make the first workflow understandable
 

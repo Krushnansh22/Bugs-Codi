@@ -1,4 +1,7 @@
 import json
+import re
+from datetime import date
+from decimal import Decimal
 from pathlib import Path
 from typing import Literal
 
@@ -7,9 +10,9 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .evidence import MAX_BYTES, ROOT, add, database, revision
+from .evidence import MAX_BYTES, ROOT, add, database, retrieve, revision
 from .providers import groq_key, scrape_policy, search_policy
-from .workflow import demo_investigation, log, seed, verify
+from .workflow import demo_floor, demo_investigation, log, seed, verify
 
 app = FastAPI(title="TruthEngine · Pallotti")
 
@@ -29,8 +32,10 @@ class DraftRequest(BaseModel):
 def documents():
     with database() as db:
         return [dict(row) for row in db.execute("""
-            SELECT id,title,source,digest,metadata,added,scope FROM documents ORDER BY id DESC
-        """)]
+            SELECT id,title,CASE WHEN scope='demo' THEN '' ELSE source END AS source,
+              digest,metadata,added,scope FROM documents
+            WHERE scope!='demo' OR id>? ORDER BY id DESC
+        """, (demo_floor(db),))]
 
 
 @app.post("/api/documents")
@@ -86,10 +91,12 @@ def investigate(body: Investigation):
 
 
 @app.post("/api/demo/{stage}")
-def demo(stage: Literal["start", "approval", "untrusted", "hotel", "recheck"]):
+def demo(stage: Literal["start", "restart", "approval", "untrusted", "hotel", "recheck"]):
     with database() as db:
         db.execute("BEGIN IMMEDIATE")
-        if stage == "start":
+        if stage == "restart":
+            log(db, "demo", "sample restarted", {"previous_revision": revision(db, "demo")})
+        if stage in {"start", "restart"}:
             seed(db, "rail")
             seed(db, "restriction")
         elif stage != "recheck":
@@ -124,6 +131,55 @@ def history():
         return [dict(row) for row in db.execute("""
             SELECT id,scope,kind,added FROM history ORDER BY id DESC LIMIT 30
         """)]
+
+
+
+KNOWLEDGE = json.loads((ROOT / "truthengine/knowledge.json").read_text())
+
+
+@app.get("/api/knowledge")
+def knowledge(query: str = ""):
+    query = query.strip()
+    if len(query) > 240:
+        raise HTTPException(400, "Keep college questions to 240 characters.")
+    words = set(re.findall(r"[a-z]+", query.casefold()))
+    generic = {"college", "pallotti", "campus"}
+    ranked = [(len(words.intersection(entry["terms"]) - generic), entry) for entry in KNOWLEDGE]
+    if not any(score for score, _ in ranked) and words & generic:
+        ranked = [(len(words.intersection(entry["terms"])), entry) for entry in KNOWLEDGE]
+    ranked.sort(key=lambda match: match[0], reverse=True)
+    topics = [entry for score, entry in ranked if score][:3] if query else KNOWLEDGE
+    with database() as db:
+        passages = retrieve(db, "college", query)[:4] if words else []
+    return {"topics": topics, "passages": passages}
+
+
+class ExpenseCheck(BaseModel):
+    event: str = Field(min_length=1, max_length=120)
+    event_date: date
+    event_type: Literal["conference", "competition", "hackathon", "other"]
+    category: Literal["train fare", "hotel", "registration", "other"]
+    amount: Decimal = Field(gt=0, max_digits=9, decimal_places=2)
+    has_approval: bool = False
+    has_receipt: bool = False
+
+
+@app.post("/api/expense-check")
+def expense_check(body: ExpenseCheck):
+    next_steps = ["Find the policy for your event date and expense category."]
+    if not body.has_approval:
+        next_steps.append("Obtain written approval that names the student and event.")
+    if not body.has_receipt:
+        next_steps.append("Collect an itemized receipt or ticket that shows the amount.")
+    if body.has_approval and body.has_receipt:
+        next_steps.append("Ask a reviewer to check the approval and receipt against the applicable policy.")
+    policy_topics = [] if body.category in {"hotel", "other"} else [
+        entry for entry in KNOWLEDGE if entry["topic"] == "Conference travel and student research"
+    ]
+    with database() as db:
+        passages = retrieve(db, "college", f"{body.event_type} {body.category}")[:4]
+    return {"status": "Needs review", "next_steps": next_steps,
+            "topics": policy_topics, "passages": passages}
 
 
 dist = ROOT / "frontend/dist"
