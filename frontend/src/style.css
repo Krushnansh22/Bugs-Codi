@@ -2505,3 +2505,14 @@ summary {
   background: #ddf5e4;
   color: #20553a;
 }
+
+.chat-source-activity {
+  margin: .65rem 0;
+  padding: .6rem .8rem;
+  border-left: 3px solid var(--emerald-600);
+  background: var(--emerald-50);
+  font-size: .88rem;
+}
+
+.chat-source-activity ul { margin: .25rem 0 0; padding-inline-start: 1.15rem; }
+.header-meta { flex-wrap: wrap; }

@@ -567,17 +567,23 @@ export async function searchOfficialPages(query: string): Promise<SearchResult[]
   return apiFetch<SearchResult[]>(`/search?query=${encodeURIComponent(query)}`);
 }
 
-export async function runDemoStage(stage: string): Promise<InvestigationResult> {
-  return apiFetch<InvestigationResult>(`/demo/${stage}`, {});
+export function reviewDemoRecommendation(answer: string): Promise<InvestigationResult> {
+  return apiFetch<InvestigationResult>('/demo/review', { answer });
+}
+
+export function updateDemoEvidence(stage: 'approval' | 'unsigned' | 'revoke' | 'reset') {
+  return apiFetch(`/demo/review/evidence/${stage}`, {});
 }
 
 export async function createSimulatedDraft(
   investigationId: number,
   authorized: boolean,
+  recommendation?: string,
 ): Promise<DraftResponse> {
   return apiFetch<DraftResponse>('/drafts', {
     investigation_id: investigationId,
     authorized,
+    recommendation,
   });
 }
 
@@ -590,4 +596,53 @@ export async function investigateRecommendation(
   provider: string,
 ): Promise<InvestigationResult> {
   return apiFetch<InvestigationResult>('/investigate', { answer, provider });
+}
+
+export type DemoRole = 'viewer' | 'reviewer';
+
+export function fetchDemoRole(): Promise<{role: DemoRole}> {
+  return apiFetch('/demo/session');
+}
+
+export function switchDemoRole(role: DemoRole): Promise<{role: DemoRole}> {
+  return role === 'reviewer' ? apiFetch('/demo/session/reviewer', {}) : apiFetch('/demo/session', undefined, 'DELETE');
+}
+
+export interface SourceActivity {
+  operation: 'catalog' | 'search' | 'scrape' | 'index';
+  state: 'started' | 'succeeded' | 'unavailable';
+  url?: string | null;
+  method?: 'olostep' | 'direct' | null;
+}
+
+type ChatMessage<T> = {type: 'activity'; event: SourceActivity} |
+  {type: 'reply'; reply: T} | {type: 'error'; message: string};
+
+export async function streamChat<T>(body: object, onActivity: (event: SourceActivity) => void): Promise<T> {
+  const response = await fetch('/api/chat/stream', {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
+  });
+  if (!response.ok || !response.body) throw new ApiError(response.status, 'Could not start the chat request.');
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let pending = '';
+  try {
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      pending += value;
+      const lines = pending.split('\n');
+      pending = lines.pop() ?? '';
+      for (const line of lines) {
+        if (!line) continue;
+        const message = JSON.parse(line) as ChatMessage<T>;
+        if (message.type === 'activity') onActivity(message.event);
+        if (message.type === 'reply') return message.reply;
+        if (message.type === 'error') throw new ApiError(502, message.message);
+      }
+    }
+    throw new ApiError(502, 'The chat connection ended before an answer arrived.');
+  } finally {
+    await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
 }

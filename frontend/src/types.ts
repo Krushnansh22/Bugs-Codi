@@ -1,4 +1,4 @@
-export type WorkflowId = 'sample' | 'questions' | 'expenses';
+export type WorkflowId = 'sample' | 'questions';
 
 export type ProviderId = 'groq' | 'ollama' | 'hosted' | 'olostep';
 
@@ -105,6 +105,9 @@ export interface InvestigationResult {
   steps?: InvestigationStep[];
   next_step?: string | null;
   stale?: boolean;
+  submitted?: string;
+  corrections?: { text: string; citations: Citation[] }[];
+  evidence?: { id: number; fixture: string; status: string; title: string; digest: string }[];
 }
 
 export interface ExpenseCheckResult {
@@ -188,4 +191,5 @@ export interface DraftResponse {
   id: number;
   investigation_id: number;
   items: ExpenseItem[];
+  held_items?: ExpenseItem[];
 }

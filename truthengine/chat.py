@@ -1,3 +1,5 @@
+from queue import Queue
+from threading import Thread
 import json
 import re
 from datetime import datetime
@@ -6,12 +8,14 @@ from zoneinfo import ZoneInfo
 from typing import Literal
 
 from fastapi import APIRouter
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from .curriculum import course_versions, curriculum_passages, hosted_origin, sync_catalog, sync_hosted_catalog
 from .evidence import database, revision
 from .providers import GOVERNMENT_HOSTS, HOSTS, SCHOLARSHIP_HOSTS, generate, search_official
 from .public_sources import PUBLIC_SCOPE, SOURCES, refresh_source, source_is_stale
+from .source_activity import activity_sink
 from .staff_sources import academic_year, published_portal
 from .scholarships import category_from, discover
 
@@ -249,7 +253,7 @@ def curriculum_answer(body, question, year, versions):
     # A simple credit question can be demonstrated without an inference provider.
     if re.search(r"\bcredits?\b", question, re.I):
         for passage in passages:
-            match = re.search(r"\b(?:total\s+)?credits?\s*[:=]\s*\d+(?:\.\d+)?\b|"
+            match = re.search(r"\b(?:total\s+)?credits?(?:\s+for\s+this\s+course)?\s*[:=]\s*\d+(?:\.\d+)?\b|"
                               r"\b\d+(?:\.\d+)?\s+(?:course\s+)?credits?\b", passage["body"], re.I)
             if match:
                 return {**response, "status": "answer",
@@ -477,3 +481,28 @@ def chat(body: ChatQuestion):
         message = ("I couldn’t verify the certificate application process. The college office directory can help you find the right contact."
                    if is_certificate else "I couldn’t produce a verified answer. You can still read the matching official passages below.")
         return {**response, "answer": message}
+
+
+def chat_events(body):
+    queue = Queue()
+
+    def run():
+        token = activity_sink.set(lambda event: queue.put({"type": "activity", "event": event}))
+        try:
+            queue.put({"type": "reply", "reply": chat(body)})
+        except Exception:
+            queue.put({"type": "error", "message": "The chat request failed. Try asking again."})
+        finally:
+            activity_sink.reset(token)
+            queue.put(None)
+
+    Thread(target=run, daemon=True).start()
+    for message in iter(queue.get, None):
+        yield json.dumps(message, ensure_ascii=False) + "\n"
+
+
+@router.post("/chat/stream")
+def stream_chat(body: ChatQuestion):
+    """Keep /chat compatible while exposing ordered lookup and answer events."""
+    return StreamingResponse(chat_events(body), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})

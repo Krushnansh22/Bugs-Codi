@@ -1,186 +1,87 @@
 import React from 'react';
-import { safeJsonParse, shortDigest } from '../api';
-import type { DocumentRecord, HistoryEntry, InvestigationResult } from '../types';
+import type { DraftResponse, HistoryEntry, InvestigationResult } from '../types';
 import { CitationsList } from './SourcesList';
 
-const exampleClaim =
-  'All competition travel expenses, including the ₹840 train fare and ₹2,200 hotel bill for event D-26, are automatically reimbursable.';
+export const DEFAULT_RECOMMENDATION =
+  'Reimburse the ₹840 train fare without written approval.\nInclude the ₹2,200 hotel charge.';
 
 const money = new Intl.NumberFormat('en-IN', {
-  style: 'currency',
-  currency: 'INR',
-  maximumFractionDigits: 0,
+  style: 'currency', currency: 'INR', maximumFractionDigits: 0,
 });
 
-const SAMPLE_STAGES = [
-  { key: 'start', label: '1. Base rules', sub: 'Travel circular & amendment' },
-  { key: 'approval', label: '2. Approval & ticket', sub: 'Written approval + ₹840 ticket' },
-  { key: 'untrusted', label: '3. Unsigned note', sub: 'Unverified note rejected' },
-  { key: 'hotel', label: '4. Hotel proof', sub: 'Policy + ₹2,200 receipt' },
-] as const;
-
-const DEPENDENCY_LABELS: Record<string, string> = {
-  approval: 'Written event approval (D-26)',
-  train: 'Second-class train fare rule & ₹840 ticket',
-  hotel: 'Accommodation policy & ₹2,200 hotel receipt',
-};
-
-const sampleSteps: Record<string, { button: string; explanation: string; whatChanged?: string }> = {
-  approval: {
-    button: 'Add approval and ticket',
-    explanation:
-      'Both expenses are held because the amendment requires written event approval. Add written approval for event D-26 and the ₹840 train ticket to see the train fare released.',
-    whatChanged: 'Loaded base travel circular and written-approval amendment.',
-  },
-  untrusted: {
-    button: 'Add unsigned note',
-    explanation:
-      'The ₹840 train fare can now enter a simulated draft. The ₹2,200 hotel bill stays held without an accommodation policy and receipt. Test what happens when an unsigned note claims everything is approved.',
-    whatChanged: 'Added written event approval and second-class train ticket for D-26.',
-  },
-  hotel: {
-    button: 'Add hotel policy and receipt',
-    explanation:
-      'The unsigned note did not verify hotel eligibility, so the hotel stayed held and prior draft decisions were invalidated. Now add the applicable accommodation policy and receipt.',
-    whatChanged: 'Added unverified unsigned note — rejected as insufficient evidence.',
-  },
-};
-
-function currentStageIndex(result: InvestigationResult | null): number {
-  if (!result) return -1;
-  if (result.next_step === 'approval') return 0;
-  if (result.next_step === 'untrusted') return 1;
-  if (result.next_step === 'hotel') return 2;
-  return 3;
-}
+const expenseName = (item: string) => item === 'train' ? 'Train fare' : 'Hotel stay';
 
 interface SampleWorkflowProps {
   result: InvestigationResult | null;
-  documents: DocumentRecord[];
+  recommendation: string;
+  draft: DraftResponse | null;
   history: HistoryEntry[];
   authorized: boolean;
+  reviewer: boolean;
   busy: boolean;
+  onEdit: (value: string) => void;
+  onReview: () => void;
+  onEvidence: (stage: 'approval' | 'unsigned' | 'revoke' | 'reset') => void;
   onSetAuthorized: (value: boolean) => void;
-  onStage: (name: string) => void;
   onPrepareDraft: () => void;
   onSelectAudit: (entry: HistoryEntry) => void;
 }
 
 export function SampleWorkflow({
-  result,
-  documents,
-  history,
-  authorized,
-  busy,
-  onSetAuthorized,
-  onStage,
-  onPrepareDraft,
-  onSelectAudit,
+  result, recommendation, draft, history, authorized, reviewer, busy, onEdit, onReview, onEvidence,
+  onSetAuthorized, onPrepareDraft, onSelectAudit,
 }: SampleWorkflowProps) {
-  const stageIdx = currentStageIndex(result);
-  const demoDocs = documents.filter((d) => d.scope === 'demo');
-  const demoHistory = history.filter((h) => h.scope === 'demo');
-  const allowedCount = result?.items?.filter((i) => i.allowed).length ?? 0;
-  const verdictStatusByKey = new Map(
-    (result?.verdicts ?? []).map((v) => [v.key ?? '', v.status]),
-  );
+  const current = Boolean(result && result.submitted === recommendation && !result.stale);
+  const canDraft = current && Boolean(result?.items?.some(item => item.allowed));
+  const approval = result?.evidence?.find(source => source.fixture === 'approval');
+  const audit = history.filter(entry => entry.scope === 'demo_review');
 
   return (
     <div className="layout">
       <div className="stack">
         <section className="card">
-          <div className="card-header">
-            <h2>The fictional case (Event D-26)</h2>
-            {result && <span className="meta-pill">Evidence rev #{result.revision}</span>}
-          </div>
-
-          <ol className="stepper" aria-label="Sample progress">
-            {SAMPLE_STAGES.map((step, i) => {
-              const state = i < stageIdx ? 'done' : i === stageIdx ? 'current' : 'upcoming';
-              return (
-                <li key={step.key} className={`step-${state}`} aria-current={state === 'current' ? 'step' : undefined}>
-                  <span className="step-dot" aria-hidden="true">
-                    {state === 'done' ? '✓' : i + 1}
-                  </span>
-                  <div className="step-copy">
-                    <strong>{step.label}</strong>
-                    <small>{step.sub}</small>
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-
-          <div className="case-claim-box">
-            <span className="tile-label">Claim under review</span>
-            <blockquote className="case-quote">{exampleClaim}</blockquote>
-          </div>
-
-          {result?.next_step && sampleSteps[result.next_step]?.whatChanged && (
-            <p className="change-note" role="status">
-              <strong>What changed:</strong> {sampleSteps[result.next_step].whatChanged}
-            </p>
-          )}
-          {result && !result.next_step && (
-            <p className="change-note" role="status">
-              <strong>What changed:</strong> Added the accommodation amendment and ₹2,200 hotel receipt. Both expenses now meet their evidence rules.
-            </p>
-          )}
-
-          <p>
-            {result
-              ? sampleSteps[result.next_step ?? '']?.explanation ??
-                'Both expenses are supported by verified evidence. You can authorize a simulated draft.'
-              : 'Start with the base travel policy and an amendment requiring written event approval. No API key is needed.'}
-          </p>
-
-          <div className="actions">
-            {!result && (
-              <button className="primary" disabled={busy} onClick={() => onStage('restart')}>
-                Start sample
-              </button>
-            )}
-            {result?.next_step && (
-              <button className="primary" disabled={busy} onClick={() => onStage(result.next_step!)}>
-                {sampleSteps[result.next_step].button}
-              </button>
-            )}
-            {result && (
-              <button type="button" disabled={busy} onClick={() => onStage('restart')}>
-                Restart sample
-              </button>
-            )}
-          </div>
-          {busy && (
-            <p role="status" className="working-text">
-              Updating sample evidence and re-checking claims…
-            </p>
-          )}
+          <h2>Review a reimbursement recommendation</h2>
+          <p className="muted-note">Fictional case D-26. Put each expense request on its own line.</p>
+          <form onSubmit={event => { event.preventDefault(); onReview(); }}>
+            <label htmlFor="recommendation">Recommendation</label>
+            <textarea id="recommendation" rows={4} maxLength={5000} value={recommendation}
+              required disabled={busy} onChange={event => onEdit(event.target.value)} />
+            <div className="actions">
+              <button className="primary" disabled={busy || !recommendation.trim()}>Review claims</button>
+              {reviewer && <button type="button" disabled={busy} onClick={() => onEvidence('reset')}>Reset case</button>}
+            </div>
+          </form>
+          {busy && <p role="status">Checking the recommendation and case evidence…</p>}
+          {result && !current && <p role="status">Run a fresh review before preparing a draft.</p>}
         </section>
 
-        {result && (
-          <section className="card" aria-label="Claim review">
+        {result && current && (
+          <section className="card">
             <div className="card-header">
-              <h2>Claim review ({result.verdicts.length} atomic claims)</h2>
-              <span className="meta-pill">Investigation #{result.id}</span>
+              <h2>Claim review</h2>
+              <span className="meta-pill">Review #{result.id}</span>
             </div>
-            {result.stale && (
-              <div role="alert" className="alert-box">
-                <p>The evidence changed after this investigation. Re-run it before preparing a draft.</p>
-                <button type="button" disabled={busy} onClick={() => onStage('recheck')}>
-                  Re-check claims now
-                </button>
+            <div className="case-claim-box">
+              <h3>Submitted recommendation</h3>
+              <blockquote className="case-quote" style={{ whiteSpace: 'pre-wrap' }}>{result.submitted}</blockquote>
+            </div>
+            {!!result.corrections?.length && (
+              <div className="answer-box">
+                <h3>Evidence-backed correction</h3>
+                {result.corrections.map((correction, index) => (
+                  <div key={index}>
+                    <p>{correction.text}</p>
+                    <CitationsList citations={correction.citations} defaultOpen />
+                  </div>
+                ))}
               </div>
             )}
-            {result.verdicts.map((v, i) => (
-              <article key={v.key ?? i} className="claim">
-                <div className="claim-header">
-                  <span className={'status ' + v.status.split(' ')[0]}>{v.status}</span>
-                  {v.key && <span className="meta-pill">Rule key: {v.key}</span>}
-                </div>
-                <h3>{v.claim}</h3>
-                <p>{v.reason}</p>
-                <CitationsList citations={v.citations} defaultOpen={v.status !== 'supported'} />
+            {result.verdicts.map((verdict, index) => (
+              <article className="claim" key={index}>
+                <span className={'status ' + verdict.status.split(' ')[0]}>{verdict.status}</span>
+                <h3>{verdict.claim}</h3>
+                <p>{verdict.reason}</p>
+                <CitationsList citations={verdict.citations} defaultOpen={verdict.status !== 'supported'} />
               </article>
             ))}
           </section>
@@ -189,130 +90,80 @@ export function SampleWorkflow({
 
       <aside className="stack">
         {result && (
-          <section className="card" aria-label="Expense decisions">
-            <div className="card-header">
-              <h2>Expense decisions</h2>
-              <span className={'status ' + (allowedCount > 0 ? 'supported' : 'insufficient')}>
-                {allowedCount} / {result.items?.length ?? 0} allowed
-              </span>
-            </div>
-            <p className="muted-note">
-              {allowedCount > 0
-                ? 'Verified expenses below can enter a simulated draft. Held items wait until every dependency is satisfied.'
-                : 'Hold the draft until written event approval and the required expense evidence are available.'}
-            </p>
-
-            <div className="expense-matrix">
-              {(result.items ?? []).map((item) => (
-                <div key={item.item} className={'expense-card ' + (item.allowed ? 'exp-ok' : 'exp-held')}>
-                  <div className="expense-card-head">
-                    <div>
-                      <strong>{item.item === 'train' ? 'Train fare' : 'Hotel stay'}</strong>
-                      <span className="expense-amount">{money.format(item.amount)}</span>
-                    </div>
-                    <span className={'status ' + (item.allowed ? 'supported' : 'insufficient')}>
-                      {item.allowed ? 'Allowed' : 'Held'}
-                    </span>
-                  </div>
-                  <ul className="dep-list" aria-label="Required evidence">
-                    {item.dependencies.map((dep) => {
-                      const satisfied = verdictStatusByKey.get(dep) === 'supported';
-                      return (
-                        <li key={dep} className={satisfied ? 'dep-ok' : 'dep-miss'}>
-                          <span aria-hidden="true">{satisfied ? '✓' : '✗'}</span>
-                          <span>{DEPENDENCY_LABELS[dep] ?? dep}</span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                  {item.next_steps && item.next_steps.length > 0 && (
-                    <small className="expense-step">
-                      <strong>Next step:</strong> {item.next_steps.join(' ')}
-                    </small>
-                  )}
-                </div>
+          <section className="card">
+            <h2>Case evidence</h2>
+            <ul className="doc-detail-list">
+              {result.evidence?.map(source => (
+                <li key={source.id}>
+                  <strong>{source.title}</strong>
+                  <small>Version {source.id} · {source.status}</small>
+                </li>
               ))}
-            </div>
-
-            <div className="draft-box">
-              <label className="checkbox">
-                <input
-                  type="checkbox"
-                  checked={authorized}
-                  disabled={allowedCount === 0}
-                  onChange={(e) => onSetAuthorized(e.target.checked)}
-                />{' '}
-                I authorize this simulated draft (event D-26 only)
-              </label>
-              <button
-                className="primary"
-                disabled={busy || !authorized || allowedCount === 0}
-                onClick={onPrepareDraft}
-              >
-                Prepare simulated draft
-              </button>
-              {allowedCount === 0 && (
-                <small className="muted-note">
-                  At least one expense item must show Allowed before a draft can be prepared.
-                </small>
+            </ul>
+            {reviewer && <div className="actions">
+              {approval?.status === 'verified' ? (
+                <button type="button" disabled={busy || !recommendation.trim()}
+                  onClick={() => onEvidence('revoke')}>Reject approval</button>
+              ) : (
+                <button type="button" disabled={busy || !recommendation.trim()}
+                  onClick={() => onEvidence('approval')}>Add signed approval and ticket</button>
               )}
-            </div>
+              {!result.evidence?.some(source => source.fixture === 'untrusted') && (
+                <button type="button" disabled={busy || !recommendation.trim()}
+                  onClick={() => onEvidence('unsigned')}>Add unsigned note</button>
+              )}
+            </div>}
           </section>
         )}
 
-        <section className="card">
-          <div className="card-header">
-            <h2>Sample evidence library</h2>
-            <span className="meta-pill">{demoDocs.length} loaded</span>
-          </div>
-          <p className="muted-note">
-            Fictional fixtures used only for this walkthrough. Never mixed into real college answers.
-          </p>
-          {demoDocs.length ? (
-            <ul className="doc-detail-list">
-              {demoDocs.map((d) => {
-                const meta = safeJsonParse(d.metadata);
-                const fixture = typeof meta.fixture === 'string' ? meta.fixture : null;
-                return (
-                  <li key={d.id}>
-                    <div className="doc-detail-head">
-                      <strong>{d.title}</strong>
-                      {fixture && <span className="meta-pill">{fixture}</span>}
-                    </div>
-                    <small>
-                      Doc #{d.id} · Hash <code>{shortDigest(d.digest)}</code> · {d.added} UTC
-                    </small>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <p className="muted-note">Start the sample to load the fictional circulars.</p>
-          )}
-        </section>
+        {result && current && (
+          <section className="card">
+            <h2>Simulated draft</h2>
+            {result.items?.length ? result.items.map(item => (
+              <div key={item.item} className={'expense-card ' + (item.allowed ? 'exp-ok' : 'exp-held')}>
+                <div className="expense-card-head">
+                  <strong>{expenseName(item.item)} · {money.format(item.amount)}</strong>
+                  <span className={'status ' + (item.allowed ? 'supported' : 'insufficient')}>
+                    {item.allowed ? 'Eligible' : 'Held'}
+                  </span>
+                </div>
+                <ul className="dep-list">{item.next_steps?.map(step => <li key={step}>{step}</li>)}</ul>
+              </div>
+            )) : <p>No configured expense lines are eligible for this draft.</p>}
+            {reviewer ? <div className="draft-box">
+              <label className="checkbox">
+                <input type="checkbox" checked={authorized} disabled={busy || !canDraft || Boolean(draft)}
+                  onChange={event => onSetAuthorized(event.target.checked)} />
+                I authorize a simulated draft for the corrected, eligible expenses.
+              </label>
+              <button className="primary" type="button" disabled={busy || !canDraft || !authorized || Boolean(draft)}
+                onClick={onPrepareDraft}>Prepare simulated draft</button>
+            </div> : <p className="muted-note">Reviewer mode is required to authorize a draft.</p>}
+          </section>
+        )}
 
-        <section className="card">
-          <div className="card-header">
+        {draft && (
+          <section className="card" role="status">
+            <h2>Draft #{draft.id} created</h2>
+            <p>Included {draft.items.map(item => `${expenseName(item.item)} (${money.format(item.amount)})`).join(', ')}.</p>
+            {!!draft.held_items?.length && <p>Still held {draft.held_items.map(item => expenseName(item.item)).join(', ')}.</p>}
+          </section>
+        )}
+
+        {reviewer && audit.length > 0 && (
+          <section className="card">
             <h2>Audit history</h2>
-            <span className="meta-pill">{demoHistory.length} events</span>
-          </div>
-          {demoHistory.length ? (
             <ul className="audit-list">
-              {demoHistory.map((entry) => (
+              {audit.map(entry => (
                 <li key={entry.id}>
                   <button type="button" className="audit-btn" onClick={() => onSelectAudit(entry)}>
-                    <span>
-                      <strong>#{entry.id}</strong> · {entry.kind}
-                    </span>
-                    <small>{entry.added} UTC · Inspect →</small>
+                    #{entry.id} · {entry.kind}
                   </button>
                 </li>
               ))}
             </ul>
-          ) : (
-            <p className="muted-note">No sample audit events yet.</p>
-          )}
-        </section>
+          </section>
+        )}
       </aside>
     </div>
   );

@@ -3,15 +3,17 @@ import re
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .chat import router as chat_router
 from .curriculum import router as curriculum_router
+from .demo_access import DemoSession, demo_session, require_reviewer, router as demo_session_router
+from .demo_review import SCOPE as REVIEW_SCOPE, active_passages, change_evidence, review_recommendation, source_snapshot
 from .evidence import MAX_BYTES, ROOT, add, database, retrieve, revision
 from .providers import groq_key, scrape_policy, search_policy
 from .staff_sources import router as staff_sources_router
@@ -19,6 +21,7 @@ from .workflow import demo_floor, demo_investigation, log, seed, verify
 
 app = FastAPI(title="TruthEngine · Pallotti")
 app.include_router(chat_router)
+app.include_router(demo_session_router)
 app.include_router(curriculum_router)
 app.include_router(staff_sources_router)
 
@@ -32,6 +35,7 @@ class ImportURL(BaseModel):
 class DraftRequest(BaseModel):
     investigation_id: int
     authorized: bool
+    recommendation: str | None = Field(default=None, max_length=5000)
 
 
 @app.get("/api/documents")
@@ -98,7 +102,36 @@ def investigate(body: Investigation):
         return result
 
 
-@app.post("/api/demo/{stage}")
+@app.post("/api/demo/review")
+def review_demo(body: Investigation, session: Annotated[DemoSession, Depends(demo_session)]):
+    if not body.answer.strip():
+        raise HTTPException(400, "Enter a recommendation to review.")
+    with database() as db:
+        db.execute("BEGIN IMMEDIATE")
+        snapshot = source_snapshot(db)
+        if not snapshot["sources"]:
+            snapshot = change_evidence(db, "reset")
+        passages = active_passages(db)
+    result = review_recommendation(body.answer, body.provider, passages, snapshot)
+    with database() as db:
+        db.execute("BEGIN IMMEDIATE")
+        result["stale"] = snapshot != source_snapshot(db)
+        result["actor_session"] = session.id
+        result["actor_role"] = session.role
+        result["id"] = log(db, REVIEW_SCOPE, "claim review", result)
+    return result
+
+
+@app.post("/api/demo/review/evidence/{stage}", dependencies=[Depends(require_reviewer)])
+def update_demo_evidence(stage: Literal["approval", "unsigned", "revoke", "reset"]):
+    with database() as db:
+        db.execute("BEGIN IMMEDIATE")
+        if stage != "reset" and not source_snapshot(db)["sources"]:
+            change_evidence(db, "reset")
+        return change_evidence(db, stage)
+
+
+@app.post("/api/demo/{stage}", dependencies=[Depends(require_reviewer)])
 def demo(stage: Literal["start", "restart", "approval", "untrusted", "hotel", "recheck"]):
     with database() as db:
         db.execute("BEGIN IMMEDIATE")
@@ -113,9 +146,39 @@ def demo(stage: Literal["start", "restart", "approval", "untrusted", "hotel", "r
 
 
 @app.post("/api/drafts")
-def create_draft(body: DraftRequest):
+def create_draft(body: DraftRequest, session: Annotated[DemoSession, Depends(require_reviewer)]):
     with database() as db:
         db.execute("BEGIN IMMEDIATE")
+        if body.recommendation is not None:
+            stored = db.execute(
+                """SELECT id,payload FROM history WHERE scope=? AND kind='claim review'
+                AND json_extract(payload,'$.actor_session')=? ORDER BY id DESC LIMIT 1""",
+                (REVIEW_SCOPE, session.id),
+            ).fetchone()
+            result = json.loads(stored["payload"]) if stored else {}
+            snapshot = source_snapshot(db)
+            reason = None
+            if (not stored or stored["id"] != body.investigation_id or result["submitted"] != body.recommendation
+                or result["stale"] or result["revision"] != snapshot["revision"] or result["evidence"] != snapshot["sources"]):
+                reason = "The recommendation or evidence changed. Review the current claims before preparing a draft."
+            elif not body.authorized or not any(item["allowed"] for item in result["items"]):
+                reason = "Confirm the corrected draft and verify at least one expense line before continuing."
+            if reason:
+                log(db, REVIEW_SCOPE, "draft held", dict(investigation_id=body.investigation_id, reason=reason, actor_role=session.role,
+                                                          actor_session=session.id, **snapshot))
+                db.commit()
+                raise HTTPException(409, reason)
+            previous = db.execute("""
+                SELECT id,payload FROM history WHERE scope=? AND kind='simulated draft'
+                AND json_extract(payload,'$.investigation_id')=? ORDER BY id DESC LIMIT 1
+            """, (REVIEW_SCOPE, body.investigation_id)).fetchone()
+            if previous:
+                return {"id": previous["id"], **json.loads(previous["payload"])}
+            items = [item for item in result["items"] if item["allowed"]]
+            payload = {**result, "investigation_id": body.investigation_id, "items": items,
+                       "held_items": [item for item in result["items"] if not item["allowed"]]}
+            return {"id": log(db, REVIEW_SCOPE, "simulated draft", payload), **payload}
+
         row = db.execute(
             "SELECT payload FROM history WHERE scope='demo' AND kind='investigation' AND id=?",
             (body.investigation_id,),
@@ -129,16 +192,32 @@ def create_draft(body: DraftRequest):
             log(db, "demo", "draft held", {"reason": "Authorization or supported items missing."})
             db.commit()
             raise HTTPException(409, "A reviewer and at least one verified item are required.")
-        payload = dict(investigation_id=body.investigation_id, items=items)
+        payload = dict(investigation_id=body.investigation_id, items=items,
+                       actor_role=session.role, actor_session=session.id)
         return {"id": log(db, "demo", "simulated draft", payload), **payload}
 
 
-@app.get("/api/history")
+@app.get("/api/history", dependencies=[Depends(require_reviewer)])
 def history():
     with database() as db:
         return [dict(row) for row in db.execute("""
             SELECT id,scope,kind,added FROM history ORDER BY id DESC LIMIT 30
         """)]
+
+
+@app.get("/api/history/{event_id}", dependencies=[Depends(require_reviewer)])
+def history_detail(event_id: int):
+    with database() as db:
+        row = db.execute("SELECT id,scope,kind,added,payload FROM history WHERE id=?", (event_id,)).fetchone()
+        if not row:
+            raise HTTPException(404, "Audit event not found.")
+        result = dict(row)
+        result["payload"] = json.loads(row["payload"])
+        if row["scope"] == REVIEW_SCOPE and row["kind"] in {"claim review", "simulated draft"}:
+            snapshot = source_snapshot(db)
+            result["stale"] = (result["payload"]["revision"] != snapshot["revision"] or
+                               result["payload"]["evidence"] != snapshot["sources"])
+        return result
 
 
 

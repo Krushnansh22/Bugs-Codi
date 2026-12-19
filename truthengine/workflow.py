@@ -66,7 +66,7 @@ def demo_verdicts(db):
     return verdicts
 
 
-def verify(db, answer, provider):
+def verify(db, answer, provider, *, case_passages=None):
     deadline = monotonic() + 120
     steps = []
     def ask(prompt, data):
@@ -94,7 +94,7 @@ def verify(db, answer, provider):
         found = {}
         query = claim
         for round_number in range(1, 4):
-            results = retrieve(db, "college", query)
+            results = retrieve(db, "college", query) if case_passages is None else case_passages
             found.update((p["id"], p) for p in results)
             steps.append(dict(round=round_number, query=query, passages=[p["id"] for p in results]))
             try:
@@ -115,10 +115,10 @@ def verify(db, answer, provider):
                     citations.append({**passage, "quote": quote})
                 if status not in STATUSES or (status != "insufficient evidence" and not citations):
                     raise ValueError("Unsupported verdict shape")
-                if status == "conflicting" and len({c["id"] for c in citations}) < 2:
+                if status == "conflicting" and len({c.get("document_version", c["id"]) for c in citations}) < 2:
                     raise ValueError("Conflict requires distinct passages")
                 reason = str(result["reason"])[:700]
-                if status not in {"insufficient evidence", "conflicting"} or not result.get("follow_up"):
+                if case_passages is not None or status not in {"insufficient evidence", "conflicting"} or not result.get("follow_up"):
                     break
                 query = str(result["follow_up"])[:250]
             except (ValueError, OSError, KeyError, TypeError, IndexError, AttributeError):

@@ -4,6 +4,7 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .evidence import ROOT
+from .source_activity import olostep_operation, source_activity
 
 HOSTS = {"stvincentngp.edu.in", "www.stvincentngp.edu.in"}
 SCHOLARSHIP_HOSTS = {"mahadbt.maharashtra.gov.in", "www.mahadbt.maharashtra.gov.in",
@@ -52,11 +53,16 @@ def official_url(url, hosts=HOSTS):
 
 def olostep(endpoint, payload, timeout=12):
     key = setting("OLOSTEP_API_KEY")
+    url = payload.get("url_to_scrape")
+    operation = olostep_operation(endpoint, url)
     if not key:
+        source_activity(operation, "unavailable", url=url)
         raise ValueError("Olostep needs OLOSTEP_API_KEY in the server configuration.")
+    source_activity(operation, "started", url=url)
     try:
         return request("https://api.olostep.com/v1/" + endpoint, payload, key, timeout)
     except (OSError, ValueError) as error:
+        source_activity(operation, "unavailable", url=url)
         raise ValueError(f"Olostep {endpoint} request failed.") from error
 
 
@@ -75,6 +81,7 @@ def search_official(query, hosts, limit=2, timeout=8):
         except (KeyError, ValueError, TypeError):
             continue
         links.append({"url": url, "title": link.get("title") or url})
+    source_activity("search", "succeeded")
     return links[:limit]
 
 
@@ -84,14 +91,22 @@ def scrape_policy(url, hosts=HOSTS, *, timeout=12, refresh=False):
     if refresh:
         payload["max_age"] = 0
     data = olostep("scrapes", payload, **({"timeout": timeout} if timeout != 12 else {}))
+    operation = olostep_operation("scrapes", url)
     result = data.get("result") or data
     final_url = result.get("final_url") or data.get("final_url") or result.get("url") or data.get("url") or data.get("url_to_scrape")
     if not final_url:
+        source_activity(operation, "unavailable", url=url)
         raise ValueError("Olostep did not report the page URL, so its origin could not be verified.")
-    final_url = official_url(final_url, hosts)
+    try:
+        final_url = official_url(final_url, hosts)
+    except ValueError:
+        source_activity(operation, "unavailable", url=url)
+        raise
     body = result.get("markdown_content") or data.get("markdown_content")
     if not isinstance(body, str) or not body.strip():
+        source_activity(operation, "unavailable", url=url)
         raise ValueError("Olostep returned no readable text for this page.")
+    source_activity(operation, "succeeded", url=final_url)
     return final_url, body, data.get("id")
 
 

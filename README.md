@@ -15,10 +15,14 @@ npm run build --prefix frontend
 .venv/bin/uvicorn truthengine.api:app --host 127.0.0.1 --port 8000
 ```
 
-Open http://127.0.0.1:8000 to ask about college rules, scholarships, and student services. Chat grounds answers in the separate public library. If a model is unavailable, the chat answers supported common questions with exact excerpts or returns matching source passages. Choose **Local · Ollama** in the chat's model menu to use local inference. **Check an expense** and **Try a sample** are also available. Open **Curriculum documents** to manage curriculum uploads.
+Open http://127.0.0.1:8000 to ask about college rules, scholarships, and student services. Chat grounds answers in the separate public library. If a model is unavailable, the chat answers supported common questions with exact excerpts or returns matching source passages. Choose **Local · Ollama** in the chat's model menu to use local inference. **Try a sample** opens the guided evidence walkthrough. Open **Curriculum documents** to manage curriculum uploads.
 
-- **Try a sample** walks through the fictional case and the evidence it needs. **Restart sample** resets the active case and keeps previous audit entries.
-- **Check an expense** returns an evidence checklist for the event and expense. The advanced recommendation check uses the chosen model and uploaded evidence.
+- **Try a sample** opens an editable recommendation for fictional event D-26. Review it to see the cited correction, competing accommodation rules, and missing receipt. Add the signed approval and ticket to release the ₹840 train fare into a simulated draft. The ₹2,200 hotel charge stays held. **Reset case** resets the evidence and keeps audit history.
+- The supplied sample runs without a model. Custom claims are checked with the configured model against the verified fictional case evidence. The draft gate only permits the configured D-26 expense lines.
+
+The local dashboard opens as **Viewer**. Use **Simulate Reviewer sign-in** to change case evidence, inspect audit records, and authorize simulated drafts. **Exit Reviewer mode** restores Viewer access. This local demo switch does not authenticate a real user.
+
+Ask Pallotti shows a live Olostep lookup indicator when Olostep is called and lists the outcome beneath the answer. PDF review status remains visible separately from how the PDF was found.
 
 Run the same preload command to refresh the curated public sources. PDFs retain page numbers. Pages are fetched with Olostep when configured, with a direct official-page fallback during setup. Repeating an unchanged snapshot updates its last checked time without creating another version. Sources that fail to refresh keep their earlier snapshots. Use the same database path for setup and the server.
 

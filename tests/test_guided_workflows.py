@@ -5,8 +5,11 @@ from unittest.mock import patch
 
 from fastapi import HTTPException
 
+from truthengine.demo_access import DemoSession
 from truthengine.api import DraftRequest, ExpenseCheck, create_draft, demo, expense_check, history, knowledge
 
+
+REVIEWER = DemoSession("test-reviewer", "reviewer")
 
 class GuidedWorkflowsTest(unittest.TestCase):
     def setUp(self):
@@ -25,7 +28,7 @@ class GuidedWorkflowsTest(unittest.TestCase):
         self.assertFalse(any(item["allowed"] for item in after["items"]))
         self.assertTrue(any(entry["id"] == before["id"] for entry in history()))
         with self.assertRaises(HTTPException) as error:
-            create_draft(DraftRequest(investigation_id=before["id"], authorized=True))
+            create_draft(DraftRequest(investigation_id=before["id"], authorized=True), REVIEWER)
         self.assertEqual(error.exception.status_code, 409)
         self.assertTrue(demo("approval")["items"][0]["allowed"])
 

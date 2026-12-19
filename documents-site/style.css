@@ -19,3 +19,28 @@ a { color: #225746; overflow-wrap: anywhere; }
 .rejected { background: #fce1e3; }
 .error { color: #8a2937; }
 .actions { gap: 6px; }
+
+.page-heading { gap: 12px 24px; align-items: center; margin-bottom: 24px; }
+.page-heading h1 { margin-bottom: 6px; }
+.page-heading p, .hint { color: #485b50; }
+.catalog-link { font-weight: 600; }
+.library-heading { align-items: center; }
+.library-heading h2 { margin: 0; }
+.filters { display: grid; grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); gap: 12px; margin: 16px 0 12px; }
+input, select { min-width: 0; background: white; color: inherit; }
+select { max-width: 100%; font: inherit; padding: 8px; border: 1px solid #82958a; border-radius: 7px; }
+.hint { margin-top: 10px; font-size: .9rem; }
+article > div { min-width: 0; }
+.review { display: grid; justify-items: end; align-content: start; }
+.actions { justify-content: end; }
+.actions button { font-size: .9rem; }
+button.secondary { color: #245745; background: white; }
+button.reject { color: #8a2937; background: white; border-color: #ab6973; }
+:focus-visible { outline: 3px solid #34755f; outline-offset: 2px; }
+
+@media (max-width: 620px) {
+  .filters { grid-template-columns: 1fr 1fr; }
+  .filters label:first-child { grid-column: 1 / -1; }
+  .review { justify-items: start; }
+  .actions { justify-content: start; }
+}

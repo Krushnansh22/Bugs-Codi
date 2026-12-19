@@ -5,22 +5,21 @@ import {
   buildAnswerFromKnowledge,
   fetchCollegeAnswer,
   fetchKnowledge,
-  checkExpense,
   createSimulatedDraft,
   fetchAuditDetail,
   fetchDocuments,
   fetchHistory,
+  fetchDemoRole,
+  switchDemoRole,
   fetchProvidersStatus,
   fetchSourcesOverview,
   formatRecoveryMessage,
   importOfficialUrl,
-  investigateRecommendation,
-  runDemoStage,
-  searchOfficialPages,
+  reviewDemoRecommendation,
+  updateDemoEvidence,
   uploadDocument,
 } from './api';
 import { AuditDrawer } from './components/AuditDrawer';
-import { ExpenseWorkflow } from './components/ExpenseWorkflow';
 import {
   ActivityIcon,
   ArrowLeftIcon,
@@ -36,26 +35,23 @@ import {
   LockIcon,
   PhoneIcon,
   PlaneIcon,
-  ReceiptIcon,
   ShieldCheckIcon,
   SparklesIcon,
   WalletIcon,
 } from './components/Icons';
+import type { DemoRole } from './api';
 import { StudentChat } from './components/StudentChat';
 import { QuestionsWorkflow } from './components/QuestionsWorkflow';
-import { SampleWorkflow } from './components/SampleWorkflow';
+import { DEFAULT_RECOMMENDATION, SampleWorkflow } from './components/SampleWorkflow';
 import { SourceReviewView } from './components/SourceReviewView';
 import { StatusStrip } from './components/StatusStrip';
 import type {
   AuditDetail,
   CollegeAnswerResponse,
-  DocumentRecord,
-  ExpenseCheckResult,
+  DraftResponse,
   HistoryEntry,
-  InvestigationProgress,
   InvestigationResult,
   ProvidersStatus,
-  SearchResult,
   SourceSnapshot,
   SourcesOverview,
   WorkflowId,
@@ -86,9 +82,9 @@ const WORKFLOWS: ReadonlyArray<WorkflowDef> = [
     description:
       'Step through fictional event D-26 to see why a ₹840 train fare is released while a ₹2,200 hotel bill stays on hold.',
     highlights: [
-      '4-step progression with live dependency checks',
-      'Shows how an unsigned note gets rejected',
-      'Blocks stale drafts if evidence changes',
+      'Review an editable reimbursement recommendation',
+      'Compare cited corrections and conflicting policies',
+      'Create a simulated draft from supported expenses',
     ],
     cta: 'Start walkthrough',
   },
@@ -108,23 +104,6 @@ const WORKFLOWS: ReadonlyArray<WorkflowDef> = [
       'Clear next steps whenever evidence is missing',
     ],
     cta: 'Ask a question',
-  },
-  {
-    id: 'expenses',
-    code: '03 · Reimbursement review',
-    title: 'Check an expense',
-    badge: 'Advisory review',
-    badgeTone: 'neutral',
-    icon: ReceiptIcon,
-    accent: 'teal',
-    description:
-      'Enter an event, date, category, and amount to build an evidence checklist—or run an AI claim check against uploaded PDFs.',
-    highlights: [
-      'Live readiness bar for approvals & receipts',
-      'Matched policy passages and prioritized actions',
-      'Optional Groq / Ollama / Hosted claim review',
-    ],
-    cta: 'Check expense',
   },
 ];
 
@@ -183,51 +162,39 @@ export function App({ staffReviewPage = false }: { staffReviewPage?: boolean }) 
   const [question, setQuestion] = useState('');
   const [academicYear, setAcademicYear] = useState('');
   const [answerResult, setAnswerResult] = useState<CollegeAnswerResponse | null>(null);
-  const [expense, setExpense] = useState<ExpenseCheckResult | null>(null);
   const [demoResult, setDemoResult] = useState<InvestigationResult | null>(null);
-  const [collegeResult, setCollegeResult] = useState<InvestigationResult | null>(null);
-  const [answerText, setAnswerText] = useState('');
-  const [provider, setProvider] = useState('groq');
-  const [documents, setDocuments] = useState<DocumentRecord[]>([]);
+  const [recommendation, setRecommendation] = useState(DEFAULT_RECOMMENDATION);
+  const [draft, setDraft] = useState<DraftResponse | null>(null);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [providersStatus, setProvidersStatus] = useState<ProvidersStatus>(INITIAL_STATUS);
   const [sourcesOverview, setSourcesOverview] = useState<SourcesOverview>(INITIAL_SOURCES);
-  const [links, setLinks] = useState<SearchResult[]>([]);
-  const [searchQuery, setSearchQuery] = useState('');
   const [importUrl, setImportUrl] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'info' | 'error'; text: string } | null>(null);
   const [authorized, setAuthorized] = useState(false);
-  const [progress, setProgress] = useState<InvestigationProgress | null>(null);
+  const [role, setRole] = useState<DemoRole>('viewer');
   const [auditDetail, setAuditDetail] = useState<AuditDetail | null>(null);
   const [auditLoading, setAuditLoading] = useState(false);
 
   const headingRef = useRef<HTMLHeadingElement>(null);
   const mountedRef = useRef(true);
-  const progressTimerRef = useRef<number[]>([]);
-
-  const clearProgressTimers = () => {
-    for (const id of progressTimerRef.current) window.clearTimeout(id);
-    progressTimerRef.current = [];
-  };
-
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      clearProgressTimers();
     };
   }, []);
 
   const refresh = useCallback(async () => {
+    const session = await fetchDemoRole();
     const [docs, entries, status] = await Promise.all([
-      fetchDocuments(),
-      fetchHistory(),
+      staffReviewPage ? fetchDocuments() : Promise.resolve([]),
+      session.role === 'reviewer' ? fetchHistory() : Promise.resolve([]),
       fetchProvidersStatus(),
     ]);
     const overview = staffReviewPage ? await fetchSourcesOverview(docs) : null;
     if (!mountedRef.current) return;
-    setDocuments(docs);
+    setRole(session.role);
     setHistory(entries);
     setProvidersStatus(status);
     if (overview) setSourcesOverview(overview);
@@ -254,6 +221,19 @@ export function App({ staffReviewPage = false }: { staffReviewPage?: boolean }) 
     }
   }
 
+  function handleRoleChange() {
+    return run(async () => {
+      const session = await switchDemoRole(role === 'reviewer' ? 'viewer' : 'reviewer');
+      setRole(session.role);
+      setAuthorized(false);
+      setDraft(null);
+      setDemoResult(null);
+      setAuditDetail(null);
+      setAuditLoading(false);
+      setHistory([]);
+    });
+  }
+
   function navigate(next: WorkflowId | null) {
     setMode(next);
     setShowDirectory(false);
@@ -272,20 +252,32 @@ export function App({ staffReviewPage = false }: { staffReviewPage?: boolean }) 
     window.requestAnimationFrame(() => headingRef.current?.focus());
   }
 
-  function handleStage(name: string) {
+  function handleReview() {
+    setDraft(null);
+    setAuthorized(false);
+    setDemoResult(null);
+    return run(async () => setDemoResult(await reviewDemoRecommendation(recommendation)));
+  }
+
+  function handleEvidence(stage: 'approval' | 'unsigned' | 'revoke' | 'reset') {
+    setDraft(null);
+    setAuthorized(false);
+    setDemoResult(null);
+    const input = stage === 'reset' ? DEFAULT_RECOMMENDATION : recommendation;
+    if (stage === 'reset') setRecommendation(input);
     return run(async () => {
-      const next = await runDemoStage(name);
-      setDemoResult(next);
-      setAuthorized(false);
+      await updateDemoEvidence(stage);
+      setDemoResult(await reviewDemoRecommendation(input));
     });
   }
 
   function handlePrepareDraft() {
-    if (!demoResult) return;
+    if (role !== 'reviewer' || !demoResult || demoResult.submitted !== recommendation) return;
     return run(async () => {
-      const draft = await createSimulatedDraft(demoResult.id, authorized);
+      const created = await createSimulatedDraft(demoResult.id, authorized, recommendation);
+      setDraft(created);
       setAuthorized(false);
-      setNotice({ kind: 'info', text: `Simulated draft #${draft.id} created.` });
+      setNotice({ kind: 'info', text: `Simulated draft #${created.id} created.` });
     });
   }
 
@@ -306,75 +298,20 @@ export function App({ staffReviewPage = false }: { staffReviewPage?: boolean }) 
     });
   }
 
-  function handleSearchWeb(overrideQuery?: string) {
-    const q = (overrideQuery ?? searchQuery).trim();
-    if (!q) return;
-    return run(async () => {
-      const found = await searchOfficialPages(q);
-      setLinks(found);
-      if (!found.length) {
-        setNotice({
-          kind: 'info',
-          text: 'No official-domain results found. Try broader terms or upload the downloaded PDF directly.',
-        });
-      }
-    });
-  }
-
   function handleImportPage(pageUrl: string) {
     return run(async () => {
       await importOfficialUrl(pageUrl, staffReviewPage);
-      setCollegeResult(null);
       setImportUrl('');
       setNotice({ kind: 'info', text: 'Official page saved to the evidence library for review.' });
     });
   }
 
-  function handleUploadFile(form: HTMLFormElement, staff = false) {
+  function handleUploadFile(form: HTMLFormElement) {
     const body = new FormData(form);
     return run(async () => {
-      await uploadDocument(body, staff);
-      setCollegeResult(null);
+      await uploadDocument(body, true);
       form.reset();
-      setNotice({ kind: 'info', text: staff ? 'Notice uploaded. Review the website and approve it to update chat.' : 'Document uploaded and indexed.' });
-    });
-  }
-
-  function handleInvestigate() {
-    clearProgressTimers();
-    setProgress({
-      active: true,
-      stage: 'extracting',
-      provider,
-      message: 'Breaking the recommendation into atomic factual claims…',
-    });
-    progressTimerRef.current.push(
-      window.setTimeout(() => {
-        setProgress({
-          active: true,
-          stage: 'retrieving',
-          provider,
-          message: 'Retrieving matching passages from your college evidence library…',
-        });
-      }, 1200),
-      window.setTimeout(() => {
-        setProgress({
-          active: true,
-          stage: 'verifying',
-          provider,
-          message: 'Checking quotes, dates, and exceptions against retrieved passages…',
-        });
-      }, 3200),
-    );
-
-    return run(async () => {
-      try {
-        const res = await investigateRecommendation(answerText, provider);
-        setCollegeResult(res);
-      } finally {
-        clearProgressTimers();
-        setProgress(null);
-      }
+      setNotice({ kind: 'info', text: 'Notice uploaded. Review the website and approve it to update chat.' });
     });
   }
 
@@ -422,7 +359,7 @@ export function App({ staffReviewPage = false }: { staffReviewPage?: boolean }) 
             importUrl={importUrl}
             onChangeImportUrl={setImportUrl}
             onImportPage={handleImportPage}
-            onUploadFile={(form) => handleUploadFile(form, true)}
+            onUploadFile={handleUploadFile}
             onApprove={handleApproveSnapshot}
             onRefresh={() => run(async () => undefined)}
           />
@@ -455,9 +392,12 @@ export function App({ staffReviewPage = false }: { staffReviewPage?: boolean }) 
 
           <div className="header-meta">
             <a className="curriculum-link" href={import.meta.env.VITE_DOCUMENTS_URL || '/documents'} target="_blank" rel="noreferrer">Curriculum documents ↗</a>
+            <button type="button" className="btn-subtle" onClick={handleRoleChange} disabled={busy}>
+              {role === 'reviewer' ? 'Exit Reviewer mode' : 'Simulate Reviewer sign-in'}
+            </button>
             <span className="env-pill">
               <span className="live-dot" aria-hidden="true" />
-              Local Workspace
+              {role === 'reviewer' ? 'Reviewer · Demo' : 'Viewer'}
             </span>
           </div>
         </div>
@@ -475,8 +415,8 @@ export function App({ staffReviewPage = false }: { staffReviewPage?: boolean }) 
               <span className="hero-accent">Verify every claim.</span>
             </h1>
             <p className="hero-lead">
-              A local student workspace backed by official Pallotti policies. Find cited answers,
-              prepare reimbursement checklists, and see why an expense is held or released.
+              Ask questions about Pallotti and follow citations to their sources. Try the guided sample
+              to see how TruthEngine checks evidence.
             </p>
             <div className="hero-cta-row">
               <button
@@ -727,7 +667,7 @@ export function App({ staffReviewPage = false }: { staffReviewPage?: boolean }) 
               </section>
 
               <aside className="stack">
-                <section className="card">
+                {role === 'reviewer' && <section className="card">
                   <div className="card-header">
                     <div>
                       <span className="section-kicker">Traceability</span>
@@ -763,12 +703,11 @@ export function App({ staffReviewPage = false }: { staffReviewPage?: boolean }) 
                     <div className="empty-state compact-empty">
                       <ActivityIcon size={20} className="empty-icon" />
                       <p className="muted-note">
-                        No events recorded yet. Open <strong>Try a sample</strong> or{' '}
-                        <strong>Check an expense</strong> to create your first audit entry.
+                        No events recorded yet. Open <strong>Try a sample</strong> to create your first audit entry.
                       </p>
                     </div>
                   )}
-                </section>
+                </section>}
 
                 <section className="card boundaries-card">
                   <div className="card-header">
@@ -790,7 +729,7 @@ export function App({ staffReviewPage = false }: { staffReviewPage?: boolean }) 
                       <span className="boundary-dot dot-navy" aria-hidden="true" />
                       <div>
                         <strong>Safety boundary</strong>
-                        <span>Draft authorization is simulated for event D-26; real college expense checks stay advisory.</span>
+                        <span>Draft authorization is simulated for the sample event D-26.</span>
                       </div>
                     </li>
                   </ul>
@@ -822,49 +761,21 @@ export function App({ staffReviewPage = false }: { staffReviewPage?: boolean }) 
         {mode === 'sample' && (
           <SampleWorkflow
             result={demoResult}
-            documents={documents}
+            recommendation={recommendation}
+            reviewer={role === 'reviewer'}
+            draft={draft}
             history={history}
             authorized={authorized}
             busy={busy}
+            onEdit={(value) => {
+              setRecommendation(value);
+              setAuthorized(false);
+              setDraft(null);
+            }}
+            onReview={handleReview}
+            onEvidence={handleEvidence}
             onSetAuthorized={setAuthorized}
-            onStage={handleStage}
             onPrepareDraft={handlePrepareDraft}
-            onSelectAudit={handleSelectAudit}
-          />
-        )}
-
-        {mode === 'expenses' && (
-          <ExpenseWorkflow
-            expense={expense}
-            collegeResult={collegeResult}
-            answerText={answerText}
-            provider={provider}
-            providersStatus={providersStatus}
-            progress={progress}
-            documents={documents}
-            history={history}
-            searchQuery={searchQuery}
-            searchLinks={links}
-            importUrl={importUrl}
-            busy={busy}
-            onExpenseChange={() => setExpense(null)}
-            onSubmitExpense={(payload) =>
-              run(async () => setExpense(await checkExpense(payload)))
-            }
-            onChangeAnswerText={(val) => {
-              setAnswerText(val);
-              setCollegeResult(null);
-            }}
-            onChangeProvider={(val) => {
-              setProvider(val);
-              setCollegeResult(null);
-            }}
-            onInvestigate={handleInvestigate}
-            onUploadFile={handleUploadFile}
-            onChangeImportUrl={setImportUrl}
-            onImportPage={handleImportPage}
-            onChangeSearchQuery={setSearchQuery}
-            onSearchWeb={() => handleSearchWeb()}
             onSelectAudit={handleSelectAudit}
           />
         )}
@@ -877,14 +788,14 @@ export function App({ staffReviewPage = false }: { staffReviewPage?: boolean }) 
           <span>St. Vincent Pallotti College of Engineering &amp; Technology, Nagpur · Credentials stay server-side.</span>
         </footer>
 
-        <AuditDrawer
+        {role === 'reviewer' && <AuditDrawer
           detail={auditDetail}
           loading={auditLoading}
           onClose={() => {
             setAuditDetail(null);
             setAuditLoading(false);
           }}
-        />
+        />}
       </main>
     </div>
   );

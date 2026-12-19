@@ -14,6 +14,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from .evidence import MAX_BYTES, add, database
 from .providers import NoRedirect, official_url, scrape_policy, setting
+from .source_activity import source_activity
 from .staff_sources import academic_year
 
 router = APIRouter()
@@ -313,6 +314,7 @@ def sync_hosted_catalog(question):
                     doc_id = add(db, "curriculum", row["title"], data, pdf_url)
                     db.execute("UPDATE hosted_curriculum_versions SET document_id=? WHERE origin=? AND id=?",
                                (doc_id, origin, version_id))
+                source_activity("index", "succeeded", url=pdf_url, method="olostep" if links is not None else "direct")
             except (OSError, ValueError):
                 continue
     except (OSError, ValueError, TypeError, AttributeError, KeyError):

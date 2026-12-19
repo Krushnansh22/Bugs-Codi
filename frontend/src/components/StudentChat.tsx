@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { apiFetch, comparePortalLinks, formatRecoveryMessage } from '../api';
+import { comparePortalLinks, formatRecoveryMessage, streamChat } from '../api';
+
+import type { SourceActivity } from '../api';
 
 type Provider = 'groq' | 'ollama';
 
@@ -39,6 +41,39 @@ interface Turn {
   fullQuestion: string;
   reply?: Reply;
   error?: string;
+  activity?: SourceActivity[];
+}
+
+function activityLabel(event: SourceActivity) {
+  if (event.operation === 'index') return event.method === 'olostep'
+    ? 'Found via Olostep · Indexed by TruthEngine' : 'Fetched directly · Indexed by TruthEngine';
+  if (event.state === 'unavailable') return 'Olostep lookup unavailable';
+  if (event.state === 'started') {
+    if (event.operation === 'catalog') return 'Olostep is checking the document catalog…';
+    if (event.operation === 'search') return 'Olostep is searching official sites…';
+    return 'Olostep is reading an official page…';
+  }
+  if (event.operation === 'catalog') return 'Olostep checked the document catalog';
+  if (event.operation === 'search') return 'Olostep searched official sites';
+  return 'Olostep read an official page';
+}
+
+function SourceActivitySummary({activity, reply}: {activity: SourceActivity[]; reply: Reply}) {
+  const outcomes = activity.filter(event => event.state !== 'started');
+  const retrieved = new Set(outcomes.filter(event => event.state === 'succeeded' &&
+    (event.operation === 'index' || event.operation === 'scrape')).map(event => event.url));
+  const cached = reply.citations.some(citation => citation.id != null &&
+    (citation.verification || citation.checked_at) && !retrieved.has(citation.url.split('#', 1)[0]));
+  if (!outcomes.length && !cached) return null;
+  return <div className="chat-source-activity">
+    <strong>Source activity</strong>
+    <ul>
+      {outcomes.map((event, i) => <li key={i}>
+        {event.url ? <a href={event.url} target="_blank" rel="noreferrer">{activityLabel(event)}</a> : activityLabel(event)}
+      </li>)}
+      {cached && <li>Used previously indexed evidence</li>}
+    </ul>
+  </div>;
 }
 
 function quickReplies(fields: Reply['clarify']) {
@@ -77,8 +112,11 @@ export function StudentChat() {
     setPending(true);
     setTurns(previous => [...previous, {question, fullQuestion}]);
     try {
-      const reply = await apiFetch<Reply>('/chat', {question:fullQuestion, provider});
-      setTurns(previous => previous.map((turn, i) => i === previous.length - 1 ? {question, fullQuestion, reply} : turn));
+      const reply = await streamChat<Reply>({question:fullQuestion, provider}, event => {
+        setTurns(previous => previous.map((turn, i) => i === previous.length - 1
+          ? {...turn, activity: [...(turn.activity ?? []), event]} : turn));
+      });
+      setTurns(previous => previous.map((turn, i) => i === previous.length - 1 ? {...turn, reply} : turn));
       setContext(reply.status === 'clarification' || reply.schemes?.length ? fullQuestion : '');
     } catch (error) {
       setTurns(previous => previous.map((turn, i) => i === previous.length - 1
@@ -89,6 +127,9 @@ export function StudentChat() {
       field.current?.focus({preventScroll:true});
     }
   }
+
+  const latestActivity = turns.at(-1)?.activity?.at(-1);
+  const pendingLabel = latestActivity?.state === 'started' ? activityLabel(latestActivity) : 'Checking evidence…';
 
   return <section className="student-chat" aria-label="Ask Pallotti chat">
     {turns.length === 0 && <div className="chat-suggestions" aria-label="Suggested questions">
@@ -135,6 +176,7 @@ export function StudentChat() {
             {turn.reply.freshness === 'refreshed' && 'Official sources refreshed'}
             {turn.reply.freshness === 'staff' && ' · Approved staff notice'}
           </p>}
+          <SourceActivitySummary activity={turn.activity ?? []} reply={turn.reply} />
           {!!turn.reply.citations.length && <div className="chat-references">
             <h2>Sources</h2>
             {turn.reply.citations.map((item, i) => <details key={`${item.id}-${i}`}>
@@ -151,7 +193,7 @@ export function StudentChat() {
         </div>}
       </article>;
       })}
-      {pending && <p className="chat-working" role="status">Checking official sources…</p>}
+      {pending && <p className="chat-working" role="status">{pendingLabel}</p>}
     </div>}
     <form className="chat-composer" onSubmit={event => {event.preventDefault(); void ask(draft);}}>
       <label htmlFor="student-question">{context ? 'Your follow-up' : 'Ask a question'}</label>

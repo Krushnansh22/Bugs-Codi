@@ -5,11 +5,14 @@ from unittest.mock import patch
 
 from fastapi import HTTPException
 
+from truthengine.demo_access import DemoSession
 from truthengine.api import DraftRequest, create_draft, demo
 from truthengine.evidence import add, database
 from truthengine.providers import official_url, scrape_policy
 from truthengine.workflow import verify
 
+
+REVIEWER = DemoSession("test-reviewer", "reviewer")
 
 class WorkflowTest(unittest.TestCase):
     def setUp(self):
@@ -24,13 +27,13 @@ class WorkflowTest(unittest.TestCase):
         self.assertFalse(any(item["allowed"] for item in initial["items"]))
         approved = demo("approval")
         with self.assertRaises(HTTPException):
-            create_draft(DraftRequest(investigation_id=approved["id"], authorized=False))
-        draft = create_draft(DraftRequest(investigation_id=approved["id"], authorized=True))
+            create_draft(DraftRequest(investigation_id=approved["id"], authorized=False), REVIEWER)
+        draft = create_draft(DraftRequest(investigation_id=approved["id"], authorized=True), REVIEWER)
         self.assertEqual([item["item"] for item in draft["items"]], ["train"])
         untrusted = demo("untrusted")
         self.assertFalse(untrusted["items"][1]["allowed"])
         with self.assertRaises(HTTPException) as raised:
-            create_draft(DraftRequest(investigation_id=approved["id"], authorized=True))
+            create_draft(DraftRequest(investigation_id=approved["id"], authorized=True), REVIEWER)
         self.assertEqual(raised.exception.status_code, 409)
         hotel = demo("hotel")
         self.assertTrue(all(item["allowed"] for item in hotel["items"]))

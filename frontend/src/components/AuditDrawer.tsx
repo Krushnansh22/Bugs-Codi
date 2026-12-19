@@ -28,6 +28,9 @@ export function AuditDrawer({ detail, loading, onClose }: AuditDrawerProps) {
   }, [detail, loading, onClose]);
 
   if (!detail && !loading) return null;
+  const submitted = detail?.raw_payload?.submitted;
+  const heldItems = detail?.raw_payload?.held_items;
+  const auditedItems = [...(detail?.items ?? []), ...(Array.isArray(heldItems) ? heldItems : [])];
 
   return (
     <div className="modal-backdrop" role="presentation" onClick={onClose}>
@@ -99,7 +102,14 @@ export function AuditDrawer({ detail, loading, onClose }: AuditDrawerProps) {
               </p>
             )}
 
-            {detail.items && detail.items.length > 0 && (
+            {typeof submitted === 'string' && (
+              <div className="section-divider">
+                <h3>Submitted recommendation</h3>
+                <p style={{ whiteSpace: 'pre-wrap' }}>{submitted}</p>
+              </div>
+            )}
+
+            {auditedItems.length > 0 && (
               <div className="section-divider">
                 <h3>Expense decisions</h3>
                 <div className="table-wrap">
@@ -113,7 +123,7 @@ export function AuditDrawer({ detail, loading, onClose }: AuditDrawerProps) {
                       </tr>
                     </thead>
                     <tbody>
-                      {detail.items.map((item) => (
+                      {auditedItems.map((item) => (
                         <tr key={item.item}>
                           <td>
                             <strong>

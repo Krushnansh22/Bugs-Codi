@@ -46,6 +46,10 @@ CREATE TABLE IF NOT EXISTS hosted_curriculum_versions (
 CREATE TABLE IF NOT EXISTS curriculum_sync (
  id INTEGER PRIMARY KEY CHECK(id=1), checked_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS demo_review_sources (
+ fixture TEXT PRIMARY KEY, document_id INTEGER NOT NULL REFERENCES documents(id),
+ status TEXT NOT NULL CHECK (status IN ('verified','unverified','rejected'))
+);
 CREATE TABLE IF NOT EXISTS history (
  id INTEGER PRIMARY KEY, scope TEXT NOT NULL, kind TEXT NOT NULL,
  payload TEXT NOT NULL, added TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP

@@ -10,6 +10,8 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from .evidence import MAX_BYTES, add, database
 from .providers import GOVERNMENT_HOSTS, HOSTS, official_url, scrape_policy, setting
 
+from .source_activity import source_activity
+
 PUBLIC_HOSTS = HOSTS | GOVERNMENT_HOSTS
 PUBLIC_SCOPE = "student_public"
 
@@ -118,7 +120,9 @@ def refresh_source(area, title, url, year=None, *, timeout=8):
         final, data = download(url, timeout)
         if not title.lower().endswith(".pdf"):
             title += ".pdf"
-        return save_snapshot(area, title, final, data, year, method="official PDF", requested_url=url)
+        doc_id = save_snapshot(area, title, final, data, year, method="official PDF", requested_url=url)
+        source_activity("index", "succeeded", url=final, method="direct")
+        return doc_id
     final, body, request_id = scrape_policy(url, PUBLIC_HOSTS, timeout=timeout, refresh=True)
     return save_snapshot(area, title, final, body.encode(), year, method="Olostep",
                          requested_url=url, provider_id=request_id)

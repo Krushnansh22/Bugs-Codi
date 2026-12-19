@@ -3,26 +3,48 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Curriculum documents</title>
+  <title>College documents</title>
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
   <main>
-    <h1>Curriculum documents</h1>
+    <header class="page-heading">
+      <div>
+        <h1>College documents</h1>
+        <p>Upload curricula and circulars, then review the versions available to TruthEngine.</p>
+      </div>
+      <a class="catalog-link" href="/curriculum/catalog" target="_blank" rel="noreferrer">Public catalog ↗</a>
+    </header>
     <section>
-      <h2>Upload a PDF</h2>
+      <h2 id="upload-heading">Upload a PDF</h2>
       <form id="upload">
         <label>Course or topic <input name="course" required maxlength="120"></label>
         <label>Academic year <input name="year" placeholder="2026–27" required maxlength="10"></label>
         <label>PDF <input name="file" type="file" accept="application/pdf,.pdf" required></label>
         <button>Upload PDF</button>
       </form>
+      <p class="hint">Choose a text-based PDF up to 4 MiB. To upload a revision, reuse the same course or topic and year.</p>
       <p id="message" role="status" aria-live="polite"></p>
     </section>
     <section>
-      <h2>Document versions</h2>
-      <p id="loading">Loading documents…</p>
+      <header class="library-heading">
+        <h2>Document versions</h2>
+        <button id="refresh" class="secondary" type="button">Refresh</button>
+      </header>
+      <div class="filters">
+        <label>Search documents <input id="search" type="search" placeholder="Course, topic, or filename"></label>
+        <label>Academic year <select id="years"><option value="">All years</option></select></label>
+        <label>Review status
+          <select id="status">
+            <option value="">All statuses</option>
+            <option value="unverified">Unverified</option>
+            <option value="verified">Verified</option>
+            <option value="rejected">Rejected</option>
+          </select>
+        </label>
+      </div>
+      <p id="loading" class="hint" role="status">Loading documents…</p>
       <div id="versions"></div>
     </section>
   </main>
