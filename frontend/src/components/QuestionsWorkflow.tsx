@@ -9,6 +9,15 @@ const QUICK_QUESTIONS = [
   { label: 'Attendance & exams', query: 'Where are the 2026–27 attendance and examination regulations?' },
   { label: 'Fees & disclosures', query: 'Where can I check published fee structures?' },
   { label: 'Placements & internships', query: 'Who manages internships and placements?' },
+  { label: 'Grievance cell', query: 'How do I reach the Grievance Redressal Cell or Accounts?' },
+];
+
+const COVERAGE_ITEMS = [
+  { topic: 'Academic regulations', status: 'Covered', note: '2026–27 UG/PG ordinances & library rules' },
+  { topic: 'Student R&D travel', status: 'Covered', note: '2025–26 second-class conference rail fare clause' },
+  { topic: 'Admissions & fees', status: 'Guide', note: 'Official mandatory disclosure links (no personal amounts)' },
+  { topic: 'Hostels & placements', status: 'Covered', note: 'Room types, CDC overview & campus facilities' },
+  { topic: 'Department circulars', status: 'Upload', note: 'Import via Olostep or upload PDFs for page citations' },
 ];
 
 interface QuestionsWorkflowProps {
@@ -73,9 +82,12 @@ export function QuestionsWorkflow({
     <div className="layout">
       <div className="stack">
         <section className="card">
-          <h2>Ask about Pallotti</h2>
+          <div className="card-header">
+            <h2>Ask about Pallotti</h2>
+            <span className="status supported">Offline directory ready</span>
+          </div>
           <p className="muted-note">
-            Works offline using the built-in official directory and approved evidence library.
+            Ask a natural-language question and filter by academic year. TruthEngine checks the built-in official directory and approved evidence library first.
           </p>
 
           <form
@@ -119,7 +131,7 @@ export function QuestionsWorkflow({
                 Find answer &amp; sources
               </button>
               <button type="button" disabled={busy} onClick={onBrowseAll}>
-                Browse all topics
+                Browse all 8 topics
               </button>
             </div>
           </form>
@@ -174,6 +186,11 @@ export function QuestionsWorkflow({
                 <span className="meta-pill">Year not specified</span>
               )}
 
+              <span className="meta-pill">
+                {answerResult.topics.length} topic{answerResult.topics.length === 1 ? '' : 's'} ·{' '}
+                {answerResult.passages.length} passage{answerResult.passages.length === 1 ? '' : 's'}
+              </span>
+
               {typeof answerResult.evidence_revision === 'number' && (
                 <span className="meta-pill">Evidence rev #{answerResult.evidence_revision}</span>
               )}
@@ -223,7 +240,9 @@ export function QuestionsWorkflow({
               </div>
             ) : (
               <>
-                <p className="answer-text">{answerResult.answer}</p>
+                <div className="answer-box">
+                  <p className="answer-text">{answerResult.answer}</p>
+                </div>
                 {answerResult.next_steps && answerResult.next_steps.length > 0 && (
                   <div className="inline-tip">
                     <span>{answerResult.next_steps[0].description}</span>
@@ -239,14 +258,14 @@ export function QuestionsWorkflow({
               </>
             )}
 
-            {(answerResult.citations.length > 0 && answerResult.mode === 'answer') ? (
+            {answerResult.citations.length > 0 && answerResult.mode === 'answer' ? (
               <div className="section-divider">
-                <h3>Supporting evidence &amp; links</h3>
-                <CitationsList citations={answerResult.citations} />
+                <h3>Supporting evidence &amp; direct links</h3>
+                <CitationsList citations={answerResult.citations} defaultOpen />
               </div>
-            ) : (answerResult.topics.length > 0 || answerResult.passages.length > 0) ? (
+            ) : answerResult.topics.length > 0 || answerResult.passages.length > 0 ? (
               <div className="section-divider">
-                <h3>Official sources</h3>
+                <h3>Official sources &amp; matched excerpts</h3>
                 <SourcesList topics={answerResult.topics} passages={answerResult.passages} />
               </div>
             ) : null}
@@ -258,7 +277,7 @@ export function QuestionsWorkflow({
         <section className="card">
           <h2>Official web search</h2>
           <p className="muted-note">
-            Search <code>stvincentngp.edu.in</code> for a policy or circular, then import it for review.
+            Search <code>stvincentngp.edu.in</code> for a policy or circular, then import it into the source review queue.
           </p>
           {providersStatus.live && olostep && !olostep.configured && (
             <p className="alert-inline">
@@ -296,12 +315,31 @@ export function QuestionsWorkflow({
         </section>
 
         <section className="card">
-          <h2>Have an official PDF?</h2>
-          <p className="muted-note">
-            Upload a downloaded Pallotti PDF or text circular to inspect and cite exact page numbers.
-          </p>
+          <h2>Built-in source coverage</h2>
+          <ul className="coverage-list">
+            {COVERAGE_ITEMS.map((item) => (
+              <li key={item.topic}>
+                <div className="coverage-head">
+                  <strong>{item.topic}</strong>
+                  <span
+                    className={
+                      'status ' +
+                      (item.status === 'Covered'
+                        ? 'supported'
+                        : item.status === 'Upload'
+                          ? 'insufficient'
+                          : 'neutral')
+                    }
+                  >
+                    {item.status}
+                  </span>
+                </div>
+                <small>{item.note}</small>
+              </li>
+            ))}
+          </ul>
           <button type="button" onClick={onOpenUploadSources}>
-            Open source review &amp; upload
+            Open source review &amp; upload →
           </button>
         </section>
       </aside>

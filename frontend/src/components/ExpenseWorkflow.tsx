@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { shortDigest } from '../api';
 import type {
   DocumentRecord,
   ExpenseCheckResult,
@@ -66,6 +67,9 @@ export function ExpenseWorkflow({
   onSelectAudit,
   onOpenSources,
 }: ExpenseWorkflowProps) {
+  const [hasApproval, setHasApproval] = useState(false);
+  const [hasReceipt, setHasReceipt] = useState(false);
+
   const collegeDocs = documents.filter((doc) => doc.scope === 'college');
   const collegeHistory = history.filter((entry) => entry.scope === 'college');
   const supported = collegeResult?.verdicts.filter((v) => v.status === 'supported') ?? [];
@@ -81,10 +85,28 @@ export function ExpenseWorkflow({
     <div className="layout">
       <div className="stack">
         <section className="card">
-          <h2>Expense details</h2>
+          <div className="card-header">
+            <h2>Expense evidence checklist</h2>
+            <span className="meta-pill">Advisory only</span>
+          </div>
           <p className="muted-note">
-            Check what policy evidence, approval, and receipts you need before submitting a reimbursement request.
+            Check what policy evidence, written approval, and itemized receipts you need before submitting a reimbursement request.
           </p>
+
+          <div className="readiness-bar" aria-label="Document readiness summary">
+            <span className={'readiness-pill ' + (hasApproval ? 'ready' : 'missing')}>
+              {hasApproval ? '✓ Written approval attached' : '○ Written approval missing'}
+            </span>
+            <span className={'readiness-pill ' + (hasReceipt ? 'ready' : 'missing')}>
+              {hasReceipt ? '✓ Receipt / ticket ready' : '○ Receipt / ticket missing'}
+            </span>
+            <span className={'readiness-pill ' + (collegeDocs.length > 0 ? 'ready' : 'missing')}>
+              {collegeDocs.length > 0
+                ? `✓ ${collegeDocs.length} college doc${collegeDocs.length === 1 ? '' : 's'} indexed`
+                : '○ No policy PDFs uploaded'}
+            </span>
+          </div>
+
           <form
             onChange={onExpenseChange}
             onSubmit={(e) => {
@@ -130,10 +152,22 @@ export function ExpenseWorkflow({
               </label>
             </div>
             <label className="checkbox">
-              <input type="checkbox" name="has_approval" /> I have written event approval
+              <input
+                type="checkbox"
+                name="has_approval"
+                checked={hasApproval}
+                onChange={(e) => setHasApproval(e.target.checked)}
+              />{' '}
+              I have written event approval naming the student and event
             </label>
             <label className="checkbox">
-              <input type="checkbox" name="has_receipt" /> I have a receipt or ticket
+              <input
+                type="checkbox"
+                name="has_receipt"
+                checked={hasReceipt}
+                onChange={(e) => setHasReceipt(e.target.checked)}
+              />{' '}
+              I have an itemized receipt or ticket showing the amount
             </label>
             <button className="primary" disabled={busy}>
               Check what I need
@@ -142,13 +176,30 @@ export function ExpenseWorkflow({
 
           {expense && (
             <article className="claim result-callout">
-              <span className="status insufficient">{expense.status}</span>
+              <div className="claim-header">
+                <span className="status insufficient">{expense.status}</span>
+                <span className="meta-pill">
+                  {expense.next_steps.length} action item{expense.next_steps.length === 1 ? '' : 's'}
+                </span>
+              </div>
               <h3>What to do next</h3>
-              <ul>
-                {expense.next_steps.map((step) => (
-                  <li key={step}>{step}</li>
-                ))}
-              </ul>
+              <ol className="action-checklist">
+                {expense.next_steps.map((step, i) => {
+                  const tag = step.toLowerCase().includes('policy')
+                    ? 'Policy'
+                    : step.toLowerCase().includes('reviewer')
+                      ? 'Review'
+                      : 'Required';
+                  return (
+                    <li key={step}>
+                      <span className="meta-pill">{tag}</span>
+                      <span>
+                        <strong>Step {i + 1}:</strong> {step}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ol>
               <SourcesList topics={expense.topics} passages={expense.passages} />
             </article>
           )}
@@ -162,7 +213,13 @@ export function ExpenseWorkflow({
               }}
             >
               <p className="muted-note">
-                Upload relevant evidence in the library first. Hosted providers receive the recommendation and retrieved passages; use Local · Ollama for sensitive receipts.
+                TruthEngine extracts up to 6 atomic claims, runs up to 3 retrieval rounds, and rejects any citation whose quote does not appear verbatim in the retrieved passage.
+              </p>
+
+              <p className="inline-tip">
+                <span>
+                  <strong>Privacy note:</strong> Hosted providers (Groq / Hosted model) receive your recommendation text and retrieved passages. Use <strong>Local · Ollama</strong> for sensitive receipts.
+                </span>
               </p>
 
               {collegeDocs.length === 0 && (
@@ -228,7 +285,7 @@ export function ExpenseWorkflow({
         {collegeResult && (
           <section className="card" aria-label="Claim review">
             <div className="card-header">
-              <h2>Claim review</h2>
+              <h2>Claim review ({collegeResult.verdicts.length} verdicts)</h2>
               <span className="meta-pill">Evidence rev #{collegeResult.revision}</span>
             </div>
             {collegeResult.stale && (
@@ -244,20 +301,32 @@ export function ExpenseWorkflow({
                 </div>
                 <h3>{v.claim}</h3>
                 <p>{v.reason}</p>
-                <CitationsList citations={v.citations} />
+                <CitationsList citations={v.citations} defaultOpen={v.status !== 'supported'} />
               </article>
             ))}
             {collegeResult.steps && collegeResult.steps.length > 0 && (
-              <details className="section-divider">
-                <summary>Investigation steps ({collegeResult.steps.length})</summary>
-                <ul>
-                  {collegeResult.steps.map((step, i) => (
-                    <li key={i}>
-                      Round {step.round} · “{step.query}” · {step.passages.length} passage
-                      {step.passages.length === 1 ? '' : 's'}
-                    </li>
-                  ))}
-                </ul>
+              <details className="section-divider" open>
+                <summary>Investigation trace ({collegeResult.steps.length} retrieval rounds)</summary>
+                <div className="table-wrap">
+                  <table className="detail-table">
+                    <thead>
+                      <tr>
+                        <th>Round</th>
+                        <th>Query</th>
+                        <th>Passages</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {collegeResult.steps.map((step, i) => (
+                        <tr key={i}>
+                          <td>{step.round}</td>
+                          <td>{step.query}</td>
+                          <td>{step.passages.length}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </details>
             )}
           </section>
@@ -267,7 +336,12 @@ export function ExpenseWorkflow({
       <aside className="stack">
         {collegeResult && (
           <section className="card">
-            <h2>Supported claims</h2>
+            <div className="card-header">
+              <h2>Supported claims</h2>
+              <span className={'status ' + (supported.length ? 'supported' : 'insufficient')}>
+                {supported.length} / {collegeResult.verdicts.length}
+              </span>
+            </div>
             {supported.length ? (
               <ul>
                 {supported.map((v, i) => (
@@ -285,7 +359,7 @@ export function ExpenseWorkflow({
           <div className="card-header">
             <h2>Evidence library</h2>
             <button type="button" className="inline-link-btn" onClick={onOpenSources}>
-              Review versions
+              Review versions →
             </button>
           </div>
           <p>
@@ -348,16 +422,21 @@ export function ExpenseWorkflow({
             </div>
           ))}
           {collegeDocs.length ? (
-            <ul className="doc-list">
+            <ul className="doc-detail-list doc-list">
               {collegeDocs.map((d) => (
                 <li key={d.id}>
-                  {d.source ? (
-                    <a href={d.source} target="_blank" rel="noreferrer">
-                      {d.title}
-                    </a>
-                  ) : (
-                    d.title
-                  )}
+                  <div className="doc-detail-head">
+                    {d.source ? (
+                      <a href={d.source} target="_blank" rel="noreferrer">
+                        <strong>{d.title}</strong> ↗
+                      </a>
+                    ) : (
+                      <strong>{d.title}</strong>
+                    )}
+                  </div>
+                  <small>
+                    Doc #{d.id} · Hash <code>{shortDigest(d.digest)}</code> · {d.added} UTC
+                  </small>
                 </li>
               ))}
             </ul>
@@ -367,7 +446,10 @@ export function ExpenseWorkflow({
         </section>
 
         <section className="card">
-          <h2>Audit history</h2>
+          <div className="card-header">
+            <h2>Audit history</h2>
+            <span className="meta-pill">{collegeHistory.length} events</span>
+          </div>
           {collegeHistory.length ? (
             <ul className="audit-list">
               {collegeHistory.map((entry) => (
@@ -376,7 +458,7 @@ export function ExpenseWorkflow({
                     <span>
                       <strong>#{entry.id}</strong> · {entry.kind}
                     </span>
-                    <small>{entry.added} UTC</small>
+                    <small>{entry.added} UTC · Inspect →</small>
                   </button>
                 </li>
               ))}
