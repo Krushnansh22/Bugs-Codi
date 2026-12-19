@@ -12,15 +12,18 @@ python3 -m venv .venv
 npm ci --prefix frontend
 npm run build --prefix frontend
 .venv/bin/python -m truthengine.public_sources
-.venv/bin/uvicorn truthengine.api:app --host 127.0.0.1 --port 8000
+.venv/bin/uvicorn truthengine.api:app --host 127.0.0.1 --port 8000 --reload --reload-dir truthengine
 ```
 
-Open http://127.0.0.1:8000 to ask about college rules, scholarships, and student services. Chat grounds answers in the separate public library. If a model is unavailable, the chat answers supported common questions with exact excerpts or returns matching source passages. Choose **Local · Ollama** in the chat's model menu to use local inference. **Try a sample** opens the guided evidence walkthrough. Open **Curriculum documents** to manage curriculum uploads.
+Open http://127.0.0.1:8000 to ask about college rules, scholarships, and student services. Chat grounds answers in the separate public library. If a model is unavailable, the chat answers supported common questions with exact excerpts or returns matching source passages. Choose **Local · Ollama** in the chat's model menu to use local inference. Choose **Viewer** for Ask Pallotti or **Reviewer** for the evidence walkthrough. Open **Curriculum documents** to manage curriculum uploads.
 
-- **Try a sample** opens an editable recommendation for fictional event D-26. Review it to see the cited correction, competing accommodation rules, and missing receipt. Add the signed approval and ticket to release the ₹840 train fare into a simulated draft. The ₹2,200 hotel charge stays held. **Reset case** resets the evidence and keeps audit history.
-- The supplied sample runs without a model. Custom claims are checked with the configured model against the verified fictional case evidence. The draft gate only permits the configured D-26 expense lines.
+Choose a role on the local sign-in page. **Reviewer** can inspect evidence and audit records, request information, and record simulated decisions. **Switch role** returns to the sign-in page. The simulated sign-in requires no user credentials.
 
-The local dashboard opens as **Viewer**. Use **Simulate Reviewer sign-in** to change case evidence, inspect audit records, and authorize simulated drafts. **Exit Reviewer mode** restores Viewer access. This local demo switch does not authenticate a real user.
+In **Ask Pallotti**, describe the sample expense, amount in INR, and event or purpose. Attach up to three text-based PDFs as supporting evidence and submit after checking the preview. The receipt comparison runs locally. The policy check uses verified, indexed circulars and public policy sources. Claims with missing or conflicting evidence stay pending for human review.
+
+Open the claim in the **Reviewer** dashboard. **Agent activity** shows which catalogs and sources the agent checked, and **View detailed report** shows the findings with citations. Choose **Approve**, **Reject**, or **Request information**. Reviewers can record a final approval with a reason while evidence is pending. The simulated reimbursement draft still requires supported expenses and reviewer confirmation. A partial draft includes only supported expenses.
+
+Students can track submissions in **My Claims** or ask for status in chat from the same browser. In **Ask Pallotti**, say “update claim #123” using your claim number to see the open question and reply or attach new evidence to the same claim. They can also edit an open claim and add or replace PDFs. Changes trigger a fresh evidence check. Use sample receipts with the simulated roles.
 
 Ask Pallotti shows a live Olostep lookup indicator when Olostep is called and lists the outcome beneath the answer. PDF review status remains visible separately from how the PDF was found.
 

@@ -3,4 +3,6 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import './style.css';
 
-createRoot(document.getElementById('root')!).render(<App staffReviewPage={window.location.pathname === '/staff-sources'} />);
+const path = window.location.pathname.replace(/\/$/, '');
+const page = path === '/viewer' ? 'viewer' : path === '/reviewer' ? 'reviewer' : path === '/staff-sources' ? 'staff' : 'login';
+createRoot(document.getElementById('root')!).render(<App page={page} />);

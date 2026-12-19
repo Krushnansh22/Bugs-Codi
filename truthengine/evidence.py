@@ -50,6 +50,12 @@ CREATE TABLE IF NOT EXISTS demo_review_sources (
  fixture TEXT PRIMARY KEY, document_id INTEGER NOT NULL REFERENCES documents(id),
  status TEXT NOT NULL CHECK (status IN ('verified','unverified','rejected'))
 );
+CREATE TABLE IF NOT EXISTS claim_attachments (
+ id INTEGER PRIMARY KEY, claim_id INTEGER NOT NULL REFERENCES history(id),
+ title TEXT NOT NULL, digest TEXT NOT NULL, body BLOB NOT NULL, passages TEXT NOT NULL,
+ active INTEGER NOT NULL DEFAULT 1,
+ UNIQUE(claim_id, digest)
+);
 CREATE TABLE IF NOT EXISTS history (
  id INTEGER PRIMARY KEY, scope TEXT NOT NULL, kind TEXT NOT NULL,
  payload TEXT NOT NULL, added TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP

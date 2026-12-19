@@ -30,7 +30,7 @@ export function CitationsList({
           >
             <summary>
               <span>
-                {c.title} · {c.locator}
+                {c.title}{c.locator && ` · ${c.locator}`}
               </span>
               {c.academic_year && <span className="year-pill">{c.academic_year}</span>}
               {c.document_version && <span className="version-pill">v{c.document_version}</span>}
@@ -40,9 +40,9 @@ export function CitationsList({
             {c.source && (
               <div className="citation-footer">
                 <a href={c.source} target="_blank" rel="noreferrer">
-                  Open official source ↗
+                  {c.source.startsWith('/api/demo/claims/attachments/') ? 'Download submitted PDF' : 'Open source ↗'}
                 </a>
-                {c.id && <small>Passage ID #{c.id}</small>}
+
               </div>
             )}
           </details>

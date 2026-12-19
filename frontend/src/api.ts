@@ -4,6 +4,7 @@ import type {
   CollegeAnswerResponse,
   DocumentRecord,
   DraftResponse,
+  ExpenseItem,
   ExpenseCheckResult,
   GapAction,
   HistoryEntry,
@@ -97,12 +98,15 @@ export async function apiFetch<T = any>(path: string, body?: object | FormData, 
   }
 
   if (!response.ok) {
+    const validation = Array.isArray(data?.detail) ? data.detail.find(
+      (issue: unknown) => issue && typeof issue === 'object' && 'msg' in issue && typeof issue.msg === 'string',
+    ) : null;
     const rawDetail =
       typeof data?.detail === 'string'
         ? data.detail
         : typeof data?.message === 'string'
           ? data.message
-          : response.statusText || 'Request failed.';
+          : validation?.msg || response.statusText || 'Request failed.';
     throw new ApiError(response.status, rawDetail);
   }
   return data as T;
@@ -112,6 +116,9 @@ export function formatRecoveryMessage(error: unknown, context?: string): string 
   const raw = error instanceof Error ? error.message : 'Something went wrong.';
   const lower = raw.toLowerCase();
 
+  if (context === 'claim-intake' && error instanceof ApiError && (error.status === 404 || error.status === 405)) {
+    return 'The local server is running an older version of the claim workflow. Restart TruthEngine, then retry your last message.';
+  }
   if (lower.includes('groq_api_key')) {
     return 'Groq is not configured yet. Add GROQ_API_KEY to the server .env file, or switch to Local · Ollama. The directory and sample still work without keys.';
   }
@@ -122,7 +129,7 @@ export function formatRecoveryMessage(error: unknown, context?: string): string 
     return 'Hosted model is not configured. Set HOSTED_MODEL_URL and HOSTED_MODEL_NAME, or choose another provider.';
   }
   if (lower.includes('fresh investigation') || lower.includes('evidence changed')) {
-    return 'The evidence changed after that run, so the draft was held for safety. Run the sample step again to refresh verdicts before preparing a draft.';
+    return 'The evidence changed after that run, so the draft was held for safety. Recheck evidence on the claim before preparing a draft.';
   }
   if (lower.includes('reviewer and at least one verified item')) {
     return 'Check the authorization box and make sure at least one expense item shows Allowed before preparing a draft.';
@@ -567,8 +574,120 @@ export async function searchOfficialPages(query: string): Promise<SearchResult[]
   return apiFetch<SearchResult[]>(`/search?query=${encodeURIComponent(query)}`);
 }
 
-export function reviewDemoRecommendation(answer: string): Promise<InvestigationResult> {
-  return apiFetch<InvestigationResult>('/demo/review', { answer });
+export type StudentClaim = {
+  id: number;
+  text: string;
+  added: string;
+  evidence_note: string;
+  version: number;
+  updated: string;
+  status: 'submitted' | 'needs information' | 'needs recheck' | 'ready to decide' | 'pending approval' | 'approved' | 'partially approved' | 'closed' | 'rejected';
+  workflow?: 'general' | 'fixture' | null;
+  attachments?: {id: number; title: string}[];
+  note?: string;
+  draft_id?: number;
+  eligible_count?: number;
+  manual_approval?: boolean;
+  approved_items?: ExpenseItem[];
+  held_items?: ExpenseItem[];
+};
+
+function claimForm(text: string, evidenceNote: string, files: File[]) {
+  const form = new FormData();
+  form.set('text', text);
+  form.set('evidence_note', evidenceNote);
+  files.forEach(file => form.append('files', file));
+  return form;
+}
+
+export function expenseName(item: string) {
+  const names: Record<string, string> = {
+    train: 'Train fare', hotel: 'Accommodation', bus: 'Bus fare', flight: 'Airfare',
+    taxi: 'Taxi fare', registration: 'Registration fee', meals: 'Meals', supplies: 'Supplies',
+  };
+  return names[item] ?? item;
+}
+
+export function previewStudentClaim(text: string): Promise<{
+  expenses: {name: string; amount: number}[]; purpose: string | null; date: string | null;
+}> {
+  return apiFetch('/demo/claims/preview', {text});
+}
+
+export function submitStudentClaim(text: string, evidenceNote: string, files: File[], provider: string, submissionId?: string,
+  onActivity?: (event: SourceActivity) => void): Promise<{id: number}> {
+  const form = claimForm(text, evidenceNote, files);
+  form.set('provider', provider);
+  if (submissionId) form.set('submission_id', submissionId);
+  return onActivity ? streamRequest('/api/demo/claims/intake?stream=true', form, onActivity)
+    : apiFetch('/demo/claims/intake', form);
+}
+
+export function fetchStudentClaims(): Promise<StudentClaim[]> {
+  return apiFetch('/demo/claims');
+}
+
+export function fetchOwnStudentClaims(claimId?: number): Promise<StudentClaim[]> {
+  return apiFetch('/demo/claims/mine' + (claimId ? `?claim_id=${claimId}` : ''));
+}
+
+export function editStudentClaim(
+  id: number, version: number, text: string, evidenceNote: string, files: File[] = [], replace = false,
+): Promise<StudentClaim> {
+  if (files.length) {
+    const form = claimForm(text, evidenceNote, files);
+    form.set('version', String(version));
+    form.set('replace_files', String(replace));
+    return apiFetch(`/demo/claims/${id}/intake`, form, 'PATCH');
+  }
+  return apiFetch(`/demo/claims/${id}`, {version, text, evidence_note: evidenceNote}, 'PATCH');
+}
+
+export function fetchClaimNextStep(id: number): Promise<{
+  claim: StudentClaim; question: string | null; activity: SourceActivity[];
+}> {
+  return apiFetch(`/demo/claims/${id}/next-step`);
+}
+
+export function replyToClaim(
+  claim: StudentClaim, expenses: string, evidence: string, files: File[], replace: boolean,
+  provider: string, onActivity: (event: SourceActivity) => void,
+): Promise<StudentClaim> {
+  const form = claimForm(expenses, evidence, files);
+  form.set('version', String(claim.version));
+  form.set('replace_files', String(replace));
+  form.set('provider', provider);
+  return streamRequest(`/api/demo/claims/${claim.id}/intake?stream=true`, form, onActivity, 'PATCH');
+}
+
+export function approveClaimManually(id: number, reason: string, version: number) {
+  return apiFetch(`/demo/claims/${id}/approve`, {reason, version});
+}
+
+export const claimIsFinal = (claim: StudentClaim) =>
+  ['approved', 'partially approved', 'closed', 'rejected'].includes(claim.status);
+
+export function claimStatusLabel(claim: StudentClaim) {
+  const label = claim.status[0].toUpperCase() + claim.status.slice(1);
+  return claimIsFinal(claim) ? `Decided · ${label}` : label;
+}
+
+export interface ClaimTimelineEntry { id: number; added: string; label: string; note?: string | null }
+
+export function fetchClaimDetail(id: number): Promise<{report: InvestigationResult | null; timeline: ClaimTimelineEntry[]}> {
+  return apiFetch(`/demo/claims/${id}`);
+}
+
+export function requestClaimInformation(id: number, reason: string, version?: number) {
+  return apiFetch(`/demo/claims/${id}/request-information`, {reason, version});
+}
+
+export function closeStudentClaim(claimId: number, reason: string, version?: number) {
+  return apiFetch(`/demo/claims/${claimId}/close`, {reason, version});
+}
+
+export function reviewDemoRecommendation(answer: string, claimId?: number, claimVersion?: number): Promise<InvestigationResult> {
+  return apiFetch<InvestigationResult>('/demo/review', {answer, claim_id: claimId, claim_version: claimVersion});
 }
 
 export function updateDemoEvidence(stage: 'approval' | 'unsigned' | 'revoke' | 'reset') {
@@ -616,13 +735,25 @@ export interface SourceActivity {
 }
 
 type ChatMessage<T> = {type: 'activity'; event: SourceActivity} |
-  {type: 'reply'; reply: T} | {type: 'error'; message: string};
+  {type: 'reply'; reply: T} | {type: 'error'; message: string; status?: number};
 
 export async function streamChat<T>(body: object, onActivity: (event: SourceActivity) => void): Promise<T> {
-  const response = await fetch('/api/chat/stream', {
-    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
+  return streamRequest('/api/chat/stream', body, onActivity);
+}
+
+async function streamRequest<T>(
+  url: string, body: object | FormData, onActivity: (event: SourceActivity) => void, method = 'POST',
+): Promise<T> {
+  const form = body instanceof FormData;
+  const response = await fetch(url, {
+    method, headers: form ? undefined : {'Content-Type': 'application/json'},
+    body: form ? body : JSON.stringify(body),
   });
-  if (!response.ok || !response.body) throw new ApiError(response.status, 'Could not start the chat request.');
+  if (!response.ok || !response.body) {
+    const data = await response.json().catch(() => null);
+    throw new ApiError(response.status, typeof data?.detail === 'string' ? data.detail :
+      data?.detail?.[0]?.msg || 'Could not start the request.');
+  }
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let pending = '';
   try {
@@ -637,7 +768,7 @@ export async function streamChat<T>(body: object, onActivity: (event: SourceActi
         const message = JSON.parse(line) as ChatMessage<T>;
         if (message.type === 'activity') onActivity(message.event);
         if (message.type === 'reply') return message.reply;
-        if (message.type === 'error') throw new ApiError(502, message.message);
+        if (message.type === 'error') throw new ApiError(message.status ?? 502, message.message);
       }
     }
     throw new ApiError(502, 'The chat connection ended before an answer arrived.');

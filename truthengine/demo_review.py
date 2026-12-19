@@ -1,5 +1,7 @@
 """Evidence review for the fictional D-26 reimbursement case."""
 
+import re
+
 from .evidence import add
 from .workflow import DEMO, ITEMS, log, verify
 
@@ -69,13 +71,17 @@ def review_recommendation(answer, provider, passages, snapshot):
     verdicts, items, corrections, steps = [], [], [], []
     unknown = []
     requests = set()
+    mismatched_fare = None
 
     def evidence(*keys):
         return [{**trusted[key], "quote": trusted[key]["body"]} for key in keys if key in trusted]
 
-    for line in (line.strip() for line in answer.splitlines() if line.strip()):
+    parts = re.split(r"\n+|(?<=[.!?])\s+(?=[A-Z])|\s+and\s+(?=(?:hotel|train|₹|rs\.?\s*|\d))", answer, flags=re.I)
+    for line in (part.strip() for part in parts if part.strip()):
         claim = normalize(line)
-        if claim in {normalize(TRAIN_REQUEST), normalize(TRAIN_CORRECTED)}:
+        if claim in {normalize(TRAIN_REQUEST), normalize(TRAIN_CORRECTED)} or re.fullmatch(
+            r"(?:train(?: fare| ticket)?[: ]+ *(?:₹|rs\.? *)?840|(?:i paid )?(?:₹|rs\.? *)?840 (?:for (?:the )?)?train(?: fare| ticket)?)", claim,
+        ):
             requests.add("train")
             contradicts = claim == normalize(TRAIN_REQUEST)
             status = "contradicted" if contradicts else "supported" if approval else "insufficient evidence"
@@ -84,23 +90,51 @@ def review_recommendation(answer, provider, passages, snapshot):
                                  "Written approval and the qualifying ₹840 ticket are on file." if approval else
                                  "Written approval and the qualifying ticket are missing.",
                                  citations=evidence("restriction", "rail", "approval")))
-        elif claim == normalize(HOTEL_REQUEST):
+        elif claim == normalize(HOTEL_REQUEST) or re.fullmatch(
+            r"(?:hotel(?: charge| stay)?[: ]+ *(?:₹|rs\.? *)?2,?200|(?:i paid )?(?:₹|rs\.? *)?2,?200 (?:for (?:the )?)?hotel(?: charge| stay)?)", claim,
+        ):
             requests.add("hotel")
             verdicts.append(dict(claim=line, status="conflicting",
                                  reason="Two applicable circulars give different rules for the same event. The hotel receipt is also missing.",
                                  citations=evidence("hotel_allow", "hotel_deny")))
         else:
-            unknown.append(line)
+            fare = re.search(
+                r"(?:₹|\brs\.?\s*)(\d[\d,]*)(?![\d.])|\b(\d[\d,]*)\s*(?:rs\b|rupees\b)",
+                claim,
+            )
+            if not fare or not re.search(r"\btrain (?:fare|ticket)\b", claim):
+                unknown.append(line)
+                continue
+            digits = (fare[1] or fare[2]).replace(",", "")
+            if len(digits) > 9:
+                unknown.append(line)
+                continue
+            amount = int(digits)
+            if amount == ITEMS["train"]:
+                unknown.append(line)
+                continue
+            same_event = bool(re.search(r"\bd[- ]?26\b", claim))
+            ticket_available = approval
+            ticket_reason = "The D-26 ticket shows ₹840." if ticket_available else "No verified D-26 ticket is on file."
+            if same_event and ticket_available:
+                verdicts.append(dict(claim=line, status="contradicted", reason=ticket_reason,
+                                     citations=evidence("approval"), next_step="Ask the student to correct the amount or provide the matching ticket."))
+            else:
+                verdicts.append(dict(claim=line, status="insufficient evidence",
+                                     reason=ticket_reason + (" The claim does not identify the same event." if not same_event else ""),
+                                     citations=evidence("approval"), next_step="Ask for the itemized train ticket and event reference."))
+            if mismatched_fare is None:
+                mismatched_fare = amount
 
     if unknown:
         extra, steps = verify(None, "\n".join(unknown), provider, case_passages=list(trusted.values()))
         verdicts.extend(extra)
-        for verdict in extra:
-            if verdict["status"] == "contradicted":
-                corrections.append(dict(text=verdict["citations"][0]["quote"],
-                                        citations=verdict["citations"]))
 
-    if "train" in requests:
+    if mismatched_fare is not None:
+        items.append(dict(item="train", amount=mismatched_fare, dependencies=["approval", "train"],
+                          allowed=False, next_steps=["Confirm the claimed fare and provide the matching ticket."]))
+
+    if "train" in requests and mismatched_fare is None:
         train_clear = approval and not unknown and {"rail", "restriction"} <= trusted.keys()
         verdicts.append(dict(key="approval", claim="D-26 has written approval.",
                              status="supported" if approval else "insufficient evidence",

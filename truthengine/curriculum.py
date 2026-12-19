@@ -255,7 +255,7 @@ def download_hosted(url, limit):
     return data
 
 
-def sync_hosted_catalog(question):
+def sync_hosted_catalog(question, *, policy_titles=None):
     origin = hosted_origin()
     if not origin or not HOSTED_SYNC_LOCK.acquire(blocking=False):
         return
@@ -264,9 +264,13 @@ def sync_hosted_catalog(question):
         if not target.hostname or target.path or target.query or target.fragment:
             return
         url = official_url(origin + "/api/documents?route=versions", {target.hostname})
+        if policy_titles:
+            source_activity("catalog", "started", method="direct", url=url)
         entries = json.loads(download_hosted(url, 2 * 1024 * 1024))
         if not isinstance(entries, list) or not all(isinstance(entry, dict) for entry in entries):
-            return
+            raise ValueError("The hosted catalog did not return document versions.")
+        if policy_titles:
+            source_activity("catalog", "succeeded", method="direct", url=url)
         with database() as db:
             db.execute("BEGIN IMMEDIATE")
             for entry in entries:
@@ -290,16 +294,26 @@ def sync_hosted_catalog(question):
                     WHERE hosted_curriculum_versions.digest=excluded.digest
                 """, (origin, version_id, course, course_key(course), year, title, digest, status))
             pending = db.execute("""
-                SELECT id,title,digest,course_key,academic_year FROM hosted_curriculum_versions
+                SELECT id,title,digest,course_key,academic_year,status FROM hosted_curriculum_versions
                 WHERE origin=? AND document_id IS NULL AND status!='rejected' ORDER BY id DESC
             """, (origin,)).fetchall()
-        courses = {(row["course_key"], row["academic_year"]) for row in course_versions(question) or []}
-        year = academic_year(question)
-        pending = [row for row in pending if (row["course_key"], row["academic_year"]) in courses
-                   and (not year or row["academic_year"] == year)]
+        if policy_titles:
+            pending = [row for row in pending if row["status"] == "verified"
+                       and re.search(policy_titles, f"{row['title']} {row['course_key']}", re.I)]
+        else:
+            courses = {(row["course_key"], row["academic_year"]) for row in course_versions(question) or []}
+            year = academic_year(question)
+            pending = [row for row in pending if (row["course_key"], row["academic_year"]) in courses
+                       and (not year or row["academic_year"] == year)]
         if not pending:
             return
-        links = catalog_entries(origin) if setting("OLOSTEP_API_KEY") else None
+        links = None
+        if setting("OLOSTEP_API_KEY"):
+            try:
+                links = catalog_entries(origin)
+            except (OSError, ValueError, TypeError, AttributeError, KeyError):
+                # The authoritative version endpoint still provides the digest and verification status.
+                links = None
         for row in pending[:3]:
             version_id = row["id"]
             pdf_url = origin + pdf_path(version_id)
@@ -318,6 +332,8 @@ def sync_hosted_catalog(question):
             except (OSError, ValueError):
                 continue
     except (OSError, ValueError, TypeError, AttributeError, KeyError):
+        if policy_titles:
+            source_activity("catalog", "unavailable", method="direct", url=origin + CATALOG_PATH)
         # Keep the local snapshot available when the hosted site or Olostep is unavailable.
         return
     finally:

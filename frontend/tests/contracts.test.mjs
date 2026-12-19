@@ -20,6 +20,9 @@ const {
   fetchSourcesOverview,
   formatRecoveryMessage,
   shortDigest,
+  previewStudentClaim,
+  submitStudentClaim,
+  replyToClaim,
 } = await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));
 
 const originalFetch = globalThis.fetch;
@@ -287,4 +290,51 @@ it('shows a before and after comparison only when the scholarship destination ch
   assert.equal(comparePortalLinks(undefined, after), null);
   assert.equal(comparePortalLinks(before, before), null);
   assert.deepEqual(comparePortalLinks(before, after), {before, after});
+});
+
+describe('claim intake', () => {
+  it('explains that the backend needs a restart when the preview route responds with 405', async () => {
+    globalThis.fetch = async (url, request) => {
+      assert.equal(url, '/api/demo/claims/preview');
+      assert.equal(request.method, 'POST');
+      assert.deepEqual(JSON.parse(request.body), {text: 'Bus fare ₹650'});
+      return mockJsonResponse(405, {detail: 'Method Not Allowed'});
+    };
+    await assert.rejects(previewStudentClaim('Bus fare ₹650'), error => {
+      assert.match(formatRecoveryMessage(error, 'claim-intake'), /Restart TruthEngine/);
+      return true;
+    });
+  });
+
+  it('streams lookup activity and updates the existing claim version in chat', async () => {
+    const event = {operation: 'search', state: 'succeeded'};
+    const claim = {id: 42, version: 73};
+    const updated = {...claim, version: 74};
+    globalThis.fetch = async (url, request) => {
+      assert.equal(url, '/api/demo/claims/42/intake?stream=true');
+      assert.equal(request.method, 'PATCH');
+      assert.equal(request.body.get('version'), '73');
+      assert.equal(request.body.get('evidence_note'), 'New details');
+      return new Response([
+        JSON.stringify({type: 'activity', event}),
+        JSON.stringify({type: 'reply', reply: updated}),
+      ].join('\n') + '\n', {headers: {'Content-Type': 'application/x-ndjson'}});
+    };
+    const events = [];
+    assert.deepEqual(await replyToClaim(claim, 'Train fare ₹400', 'New details', [], false, 'groq',
+      entry => events.push(entry)), updated);
+    assert.deepEqual(events, [event]);
+  });
+
+  it('submits the no-evidence reply as multipart without a file and keeps the retry identifier', async () => {
+    globalThis.fetch = async (url, request) => {
+      assert.equal(url, '/api/demo/claims/intake');
+      assert.equal(request.method, 'POST');
+      assert.equal(request.body.get('evidence_note'), 'None reported');
+      assert.equal(request.body.get('submission_id'), 'retryable-id');
+      assert.equal(request.body.getAll('files').length, 0);
+      return mockJsonResponse(200, {id: 9});
+    };
+    assert.deepEqual(await submitStudentClaim('Bus fare ₹650', 'None reported', [], 'groq', 'retryable-id'), {id: 9});
+  });
 });

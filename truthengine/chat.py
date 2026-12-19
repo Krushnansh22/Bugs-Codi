@@ -1,5 +1,3 @@
-from queue import Queue
-from threading import Thread
 import json
 import re
 from datetime import datetime
@@ -15,7 +13,7 @@ from .curriculum import course_versions, curriculum_passages, hosted_origin, syn
 from .evidence import database, revision
 from .providers import GOVERNMENT_HOSTS, HOSTS, SCHOLARSHIP_HOSTS, generate, search_official
 from .public_sources import PUBLIC_SCOPE, SOURCES, refresh_source, source_is_stale
-from .source_activity import activity_sink
+from .source_activity import activity_events
 from .staff_sources import academic_year, published_portal
 from .scholarships import category_from, discover
 
@@ -484,21 +482,7 @@ def chat(body: ChatQuestion):
 
 
 def chat_events(body):
-    queue = Queue()
-
-    def run():
-        token = activity_sink.set(lambda event: queue.put({"type": "activity", "event": event}))
-        try:
-            queue.put({"type": "reply", "reply": chat(body)})
-        except Exception:
-            queue.put({"type": "error", "message": "The chat request failed. Try asking again."})
-        finally:
-            activity_sink.reset(token)
-            queue.put(None)
-
-    Thread(target=run, daemon=True).start()
-    for message in iter(queue.get, None):
-        yield json.dumps(message, ensure_ascii=False) + "\n"
+    return activity_events(lambda: chat(body), "The chat request failed. Try asking again.")
 
 
 @router.post("/chat/stream")

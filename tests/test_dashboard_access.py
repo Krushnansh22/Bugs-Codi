@@ -5,13 +5,13 @@ from unittest.mock import patch
 
 from fastapi import HTTPException, Request, Response
 
-from truthengine.api import DraftRequest, Investigation, create_draft, review_demo, update_demo_evidence
+from truthengine.api import DraftRequest, DemoInvestigation, create_draft, review_demo, update_demo_evidence
 from truthengine.demo_access import demo_session, enter_reviewer, leave_reviewer, require_reviewer
 from truthengine.demo_review import TRAIN_REQUEST
 
 
 def request(response=None):
-    cookies = [] if response is None else [(b"cookie", response.headers["set-cookie"].split(";")[0].encode())]
+    cookies = [] if response is None else [(b"cookie", "; ".join(value.split(";", 1)[0] for value in response.headers.getlist("set-cookie")).encode())]
     return Request({"type": "http", "headers": cookies, "scheme": "http", "path": "/"})
 
 
@@ -39,8 +39,8 @@ class DashboardAccessTest(unittest.TestCase):
         reviewer = demo_session(request(response), Response())
         viewer = demo_session(request(), Response())
         update_demo_evidence("approval")
-        saved = review_demo(Investigation(answer=TRAIN_REQUEST), reviewer)
-        review_demo(Investigation(answer=TRAIN_REQUEST), viewer)
+        saved = review_demo(DemoInvestigation(answer=TRAIN_REQUEST), reviewer)
+        review_demo(DemoInvestigation(answer=TRAIN_REQUEST), viewer)
         draft = create_draft(DraftRequest(investigation_id=saved["id"], authorized=True,
                                           recommendation=TRAIN_REQUEST), reviewer)
         self.assertEqual(draft["actor_role"], "reviewer")

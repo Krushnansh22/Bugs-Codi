@@ -81,6 +81,7 @@ export interface Verdict {
   reason: string;
   citations: Citation[];
   needs_reassessment?: boolean;
+  next_step?: string;
 }
 
 export interface ExpenseItem {
@@ -98,6 +99,10 @@ export interface InvestigationStep {
 }
 
 export interface InvestigationResult {
+  workflow?: 'general';
+  follow_up?: string | null;
+  checks?: string[];
+  activity?: import('./api').SourceActivity[];
   id: number;
   revision: number;
   verdicts: Verdict[];
@@ -106,6 +111,8 @@ export interface InvestigationResult {
   next_step?: string | null;
   stale?: boolean;
   submitted?: string;
+  claim_version?: number;
+  same_session?: boolean;
   corrections?: { text: string; citations: Citation[] }[];
   evidence?: { id: number; fixture: string; status: string; title: string; digest: string }[];
 }

@@ -1,6 +1,7 @@
 """Local-only simulated roles. A demo session does not identify a person."""
 
 from dataclasses import dataclass
+from hashlib import sha256
 from secrets import token_urlsafe
 from threading import Lock
 from time import monotonic
@@ -11,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
 router = APIRouter(prefix="/api/demo/session")
 COOKIE = "truthengine_demo"
+TRACKING_COOKIE = "truthengine_claims"
 TTL = 8 * 60 * 60
 LOCK = Lock()
 
@@ -19,6 +21,7 @@ LOCK = Lock()
 class DemoSession:
     id: str
     role: Literal["viewer", "reviewer"]
+    owner_id: str | None = None
 
 
 sessions: dict[str, tuple[DemoSession, float]] = {}
@@ -27,7 +30,12 @@ sessions: dict[str, tuple[DemoSession, float]] = {}
 def start_session(request: Request, response: Response, role: Literal["viewer", "reviewer"]):
     now = monotonic()
     token = token_urlsafe(32)
-    session = DemoSession(uuid4().hex, role)
+    tracking = request.cookies.get(TRACKING_COOKIE)
+    if not tracking or len(tracking) != 43:
+        tracking = token_urlsafe(32)
+        response.set_cookie(TRACKING_COOKIE, tracking, max_age=30 * 24 * 60 * 60,
+                            httponly=True, samesite="strict", secure=request.url.scheme == "https")
+    session = DemoSession(uuid4().hex, role, sha256(tracking.encode()).hexdigest())
     with LOCK:
         expired = [key for key, (_, expiry) in sessions.items() if expiry <= now]
         for key in expired:
