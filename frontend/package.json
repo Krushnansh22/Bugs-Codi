@@ -1,1 +1,19 @@
-{"name":"truthengine","private":true,"type":"module","scripts":{"dev":"vite","build":"vite build"},"dependencies":{"react":"18.3.1","react-dom":"18.3.1"},"devDependencies":{"typescript":"5.9.3","vite":"^8.3.5"}}
+{
+  "name": "truthengine",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit --strict --target ES2022 --module ESNext --moduleResolution bundler --skipLibCheck src/types.ts src/api.ts",
+    "test": "node --test tests/contracts.test.mjs"
+  },
+  "dependencies": {
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "vite": "^8.3.5"
+  }
+}

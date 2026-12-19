@@ -1,0 +1,273 @@
+import assert from 'node:assert/strict';
+import { afterEach, describe, it } from 'node:test';
+import {
+  ApiError,
+  adaptDocumentsToSnapshots,
+  buildAnswerFromKnowledge,
+  extractAcademicYear,
+  fetchAuditDetail,
+  fetchCollegeAnswer,
+  fetchProvidersStatus,
+  fetchSourcesOverview,
+  formatRecoveryMessage,
+  shortDigest,
+} from '../src/api.ts';
+
+const originalFetch = globalThis.fetch;
+
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+});
+
+function mockJsonResponse(status, payload, contentType = 'application/json') {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { 'Content-Type': contentType },
+  });
+}
+
+describe('academic year extraction & formatting', () => {
+  it('normalizes 4-digit and 2-digit academic years', () => {
+    assert.equal(extractAcademicYear('UG_PG_Academic-Regulations-SVPCET-2026-2027.pdf'), '2026–27');
+    assert.equal(extractAcademicYear('Students R&D Policy 2025–26 page 2'), '2025–26');
+    assert.equal(extractAcademicYear('2023-24 rules'), '2023–24');
+    assert.equal(extractAcademicYear('No year mentioned here'), null);
+  });
+
+  it('shortens SHA-256 digests safely', () => {
+    assert.equal(shortDigest('abcdef0123456789abcdef'), 'abcdef012345…');
+    assert.equal(shortDigest('short'), 'short');
+    assert.equal(shortDigest(''), '—');
+  });
+});
+
+describe('question results & evidence gaps', () => {
+  it('builds a directory answer when official topics match', () => {
+    const result = buildAnswerFromKnowledge('Does the college have hostels?', {
+      topics: [
+        {
+          topic: 'Student hostels',
+          summary: 'The college lists on-campus boys and girls hostels.',
+          source: 'https://www.stvincentngp.edu.in/hostels',
+        },
+      ],
+      passages: [],
+    });
+    assert.equal(result.mode, 'directory');
+    assert.equal(result.citations.length, 1);
+    assert.equal(result.academic_year, null);
+    assert.equal(result.next_steps?.some((a) => a.kind === 'select_year'), true);
+  });
+
+  it('returns an evidence gap with next steps when no sources match', () => {
+    const result = buildAnswerFromKnowledge('weather forecast tomorrow', {
+      topics: [],
+      passages: [],
+    });
+    assert.equal(result.mode, 'gap');
+    assert.equal(result.next_steps?.some((a) => a.kind === 'select_year'), true);
+    assert.equal(result.next_steps?.some((a) => a.kind === 'search_circular'), true);
+    assert.equal(result.next_steps?.some((a) => a.kind === 'upload_document'), true);
+  });
+
+  it('flags an academic year mismatch gap when requested year is unavailable', () => {
+    const result = buildAnswerFromKnowledge(
+      'conference train fare',
+      {
+        topics: [
+          {
+            topic: 'Conference travel and student research',
+            summary: 'The 2025–26 Students R&D Policy describes travel support.',
+            source: 'https://stvincentngp.edu.in/documents/R%26D/Students-R%26D-policy-2025-2026.pdf#page=2',
+          },
+        ],
+        passages: [],
+      },
+      '2026–27',
+    );
+    assert.equal(result.mode, 'gap');
+    assert.equal(result.academic_year, '2026–27');
+    assert.deepEqual(result.available_years, ['2025–26']);
+    assert.match(result.answer, /2026–27/);
+  });
+
+  it('uses /api/ask when available and falls back to /api/knowledge on 404', async () => {
+    globalThis.fetch = async (url) => {
+      if (String(url).startsWith('/api/ask')) {
+        return mockJsonResponse(404, { detail: 'Not found' });
+      }
+      if (String(url).startsWith('/api/knowledge')) {
+        return mockJsonResponse(200, {
+          topics: [
+            {
+              topic: 'Student hostels',
+              summary: 'Boys and girls hostels are on campus.',
+              source: 'https://www.stvincentngp.edu.in/hostels',
+            },
+          ],
+          passages: [],
+        });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    };
+    const res = await fetchCollegeAnswer('hostels');
+    assert.equal(res.mode, 'directory');
+    assert.equal(res.topics[0].topic, 'Student hostels');
+  });
+
+  it('handles grounded /api/ask response with evidence revision and citations', async () => {
+    globalThis.fetch = async () =>
+      mockJsonResponse(200, {
+        answer: 'Yes, the college provides on-campus boys and girls hostels.',
+        academic_year: '2026–27',
+        evidence_revision: 4,
+        citations: [
+          {
+            id: 12,
+            title: 'Hostels page',
+            locator: 'Section 1',
+            quote: 'On-campus boys and girls hostels are available.',
+            source: 'https://www.stvincentngp.edu.in/hostels',
+          },
+        ],
+      });
+    const res = await fetchCollegeAnswer('hostels', '2026–27');
+    assert.equal(res.mode, 'answer');
+    assert.equal(res.academic_year, '2026–27');
+    assert.equal(res.evidence_revision, 4);
+    assert.equal(res.citations.length, 1);
+  });
+});
+
+describe('provider status & recovery messages', () => {
+  it('never fails offline when /api/providers/status returns 404', async () => {
+    globalThis.fetch = async () => mockJsonResponse(404, { detail: 'Not found' });
+    const status = await fetchProvidersStatus();
+    assert.equal(status.live, false);
+    assert.equal(status.providers.length, 4);
+    assert.match(status.message ?? '', /offline/i);
+  });
+
+  it('normalizes configured providers without leaking credentials', async () => {
+    globalThis.fetch = async () =>
+      mockJsonResponse(200, {
+        providers: [
+          { id: 'groq', label: 'Groq', configured: true, model: 'llama-3.3-70b-versatile', api_key: 'SECRET' },
+          { id: 'ollama', configured: false },
+          { id: 'olostep', configured: true },
+        ],
+      });
+    const status = await fetchProvidersStatus();
+    assert.equal(status.live, true);
+    const groq = status.providers.find((p) => p.id === 'groq');
+    assert.equal(groq?.configured, true);
+    assert.equal(groq?.model, 'llama-3.3-70b-versatile');
+    assert.equal('api_key' in (groq ?? {}), false);
+  });
+
+  it('turns backend errors into student-friendly recovery instructions', () => {
+    assert.match(
+      formatRecoveryMessage(new ApiError(503, 'Add GROQ_API_KEY to the server .env file')),
+      /Ollama/i,
+    );
+    assert.match(
+      formatRecoveryMessage(new ApiError(409, 'Run a fresh investigation before preparing this draft.')),
+      /evidence changed/i,
+    );
+    assert.match(
+      formatRecoveryMessage(new ApiError(404, 'Not Found'), 'source-approve'),
+      /\/api\/sources/,
+    );
+  });
+});
+
+describe('source review & audit detail contracts', () => {
+  it('separates college documents from demo fixtures in fallback snapshots', () => {
+    const snapshots = adaptDocumentsToSnapshots([
+      {
+        id: 1,
+        title: 'Demo rail circular',
+        source: '',
+        digest: '1111111111111111',
+        metadata: '{}',
+        added: '2026-12-01',
+        scope: 'demo',
+      },
+      {
+        id: 2,
+        title: 'R&D Policy 2025-26',
+        source: 'https://stvincentngp.edu.in/documents/R%26D/Students-R%26D-policy-2025-2026.pdf',
+        digest: 'abcdef0123456789abcdef',
+        metadata: JSON.stringify({ status: 'awaiting_review', version: 2 }),
+        added: '2026-12-02',
+        scope: 'college',
+      },
+    ]);
+    assert.equal(snapshots.length, 1);
+    assert.equal(snapshots[0].status, 'awaiting_review');
+    assert.equal(snapshots[0].academic_year, '2025–26');
+    assert.equal(snapshots[0].version, 2);
+    assert.equal(snapshots[0].review_supported, false);
+  });
+
+  it('reads live /api/sources snapshot list with approval enabled', async () => {
+    globalThis.fetch = async () =>
+      mockJsonResponse(200, {
+        snapshots: [
+          {
+            id: 7,
+            title: 'Hostels page snapshot',
+            source_url: 'https://www.stvincentngp.edu.in/hostels',
+            capture_date: '2026-12-18',
+            academic_year: '2026-27',
+            content_hash: 'deadbeef12345678',
+            version: 1,
+            status: 'awaiting_review',
+          },
+        ],
+      });
+    const overview = await fetchSourcesOverview();
+    assert.equal(overview.live, true);
+    assert.equal(overview.snapshots.length, 1);
+    assert.equal(overview.snapshots[0].review_supported, true);
+    assert.equal(overview.snapshots[0].academic_year, '2026–27');
+  });
+
+  it('falls back gracefully when /api/history/{id} is unavailable', async () => {
+    globalThis.fetch = async () => mockJsonResponse(404, { detail: 'Not Found' });
+    const detail = await fetchAuditDetail({
+      id: 9,
+      scope: 'demo',
+      kind: 'investigation',
+      added: '2026-12-19 10:00:00',
+    });
+    assert.equal(detail.live, false);
+    assert.equal(detail.id, 9);
+    assert.match(detail.message ?? '', /not connected/i);
+  });
+
+  it('returns live audit detail verdicts and evidence revision', async () => {
+    globalThis.fetch = async () =>
+      mockJsonResponse(200, {
+        id: 10,
+        scope: 'demo',
+        kind: 'investigation',
+        added: '2026-12-19 10:05:00',
+        payload: {
+          revision: 3,
+          verdicts: [{ claim: 'Train fare qualifies', status: 'supported', reason: 'Rule and ticket present.', citations: [] }],
+          items: [{ item: 'train', amount: 840, dependencies: ['approval', 'train'], allowed: true }],
+        },
+      });
+    const detail = await fetchAuditDetail({
+      id: 10,
+      scope: 'demo',
+      kind: 'investigation',
+      added: '2026-12-19 10:05:00',
+    });
+    assert.equal(detail.live, true);
+    assert.equal(detail.evidence_revision, 3);
+    assert.equal(detail.verdicts?.length, 1);
+    assert.equal(detail.items?.[0].allowed, true);
+  });
+});
