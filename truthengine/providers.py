@@ -9,6 +9,11 @@ HOSTS = {"stvincentngp.edu.in", "www.stvincentngp.edu.in"}
 SCHOLARSHIP_HOSTS = {"mahadbt.maharashtra.gov.in", "www.mahadbt.maharashtra.gov.in",
                      "mahadbt2.maharashtra.gov.in"}
 
+GOVERNMENT_HOSTS = SCHOLARSHIP_HOSTS | {
+    "myscheme.gov.in", "www.myscheme.gov.in", "india.gov.in", "www.india.gov.in",
+    "scholarships.gov.in", "www.scholarships.gov.in",
+}
+
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
@@ -28,7 +33,7 @@ def setting(name, default=""):
 
 
 def request(url, payload, token="", timeout=12):
-    headers = {"Content-Type": "application/json"}
+    headers = {"Content-Type": "application/json", "User-Agent": "TruthEngine/1.0", "Accept": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     req = Request(url, json.dumps(payload).encode(), headers=headers)
@@ -97,7 +102,7 @@ def groq_key():
 def generate(provider, prompt, data, timeout=15):
     if provider == "groq":
         base = "https://api.groq.com/openai/v1"
-        model = setting("GROQ_MODEL", "llama-3.3-70b-versatile") or "llama-3.3-70b-versatile"
+        model = setting("GROQ_MODEL", "openai/gpt-oss-120b") or "openai/gpt-oss-120b"
         token = groq_key()
         if not token:
             raise ValueError("Add GROQ_API_KEY to the server's .env file to use Groq.")
@@ -111,10 +116,16 @@ def generate(provider, prompt, data, timeout=15):
         token = setting("HOSTED_MODEL_KEY")
         if not base or not model:
             raise ValueError("Configure HOSTED_MODEL_URL and HOSTED_MODEL_NAME.")
-    result = request(base.rstrip("/") + "/chat/completions", {
+    payload = {
         "model": model, "temperature": 0, "max_tokens": 900,
         "response_format": {"type": "json_object"},
         "messages": [{"role": "system", "content": prompt},
                      {"role": "user", "content": json.dumps(data)}],
-    }, token, timeout)
+    }
+    if provider == "groq":
+        payload.pop("max_tokens")
+        payload["max_completion_tokens"] = 1200
+        if model.startswith("openai/gpt-oss-"):
+            payload.update(reasoning_effort="low", reasoning_format="hidden")
+    result = request(base.rstrip("/") + "/chat/completions", payload, token, timeout)
     return json.loads(result["choices"][0]["message"]["content"])

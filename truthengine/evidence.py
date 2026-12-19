@@ -29,6 +29,23 @@ CREATE TABLE IF NOT EXISTS scholarship_portal_notices (
  previous_id INTEGER REFERENCES scholarship_portal_notices(id), approved_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS scholarship_notice_year ON scholarship_portal_notices(year, id);
+CREATE TABLE IF NOT EXISTS curriculum_versions (
+ id INTEGER PRIMARY KEY, course TEXT NOT NULL, course_key TEXT NOT NULL,
+ academic_year TEXT NOT NULL, title TEXT NOT NULL, digest TEXT NOT NULL, body BLOB NOT NULL,
+ status TEXT NOT NULL DEFAULT 'unverified' CHECK(status IN ('unverified','verified','rejected')),
+ document_id INTEGER UNIQUE REFERENCES documents(id), import_error TEXT,
+ added TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(course_key, academic_year, digest)
+);
+CREATE TABLE IF NOT EXISTS hosted_curriculum_versions (
+ origin TEXT NOT NULL, id INTEGER NOT NULL, course TEXT NOT NULL, course_key TEXT NOT NULL,
+ academic_year TEXT NOT NULL, title TEXT NOT NULL, digest TEXT NOT NULL,
+ status TEXT NOT NULL CHECK(status IN ('unverified','verified','rejected')),
+ document_id INTEGER REFERENCES documents(id), PRIMARY KEY(origin, id)
+);
+CREATE TABLE IF NOT EXISTS curriculum_sync (
+ id INTEGER PRIMARY KEY CHECK(id=1), checked_at REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS history (
  id INTEGER PRIMARY KEY, scope TEXT NOT NULL, kind TEXT NOT NULL,
  payload TEXT NOT NULL, added TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP

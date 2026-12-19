@@ -1,4 +1,4 @@
-export type WorkflowId = 'sample' | 'questions' | 'expenses' | 'sources';
+export type WorkflowId = 'sample' | 'questions' | 'expenses';
 
 export type ProviderId = 'groq' | 'ollama' | 'hosted' | 'olostep';
 

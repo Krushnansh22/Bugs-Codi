@@ -455,7 +455,7 @@ li + li {
 
 .hero-stats {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -646,7 +646,7 @@ li + li {
 
 .status-summary-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -853,7 +853,7 @@ li + li {
   margin: 0;
 }
 
-/* Workflow Cards (2x2 Showcase) */
+/* Workflow cards */
 .workflow-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2482,3 +2482,26 @@ summary {
 .chat-change{margin:12px 0;padding:10px 12px;border:1px solid #b6d4cb;border-radius:8px}
 .chat-change dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 10px;margin:6px 0 0}.chat-change dt{font-size:.86rem;font-weight:650}.chat-change dd{margin:0}
 .chat-choices{display:flex;flex-wrap:wrap;gap:8px}.chat-recheck{margin-top:10px}.chat-transcript{max-height:58vh;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+
+.scheme-list{display:grid;gap:12px;margin:14px 0}.scheme-card{border:1px solid var(--line);border-radius:10px;padding:14px}.scheme-card h2{font-size:1rem;margin:0 0 6px}.scheme-card small{display:block;margin-top:8px;color:#506471}
+
+.curriculum-link {
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-underline-offset: 0.15em;
+}
+
+.curriculum-status {
+  display: inline-block;
+  margin-inline-start: 0.5rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 1rem;
+  background: #fff2ce;
+  color: #614500;
+  font-size: 0.8em;
+}
+
+.curriculum-status.verified {
+  background: #ddf5e4;
+  color: #20553a;
+}

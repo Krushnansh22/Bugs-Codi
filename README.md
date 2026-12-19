@@ -15,7 +15,7 @@ npm run build --prefix frontend
 .venv/bin/uvicorn truthengine.api:app --host 127.0.0.1 --port 8000
 ```
 
-Open http://127.0.0.1:8000 to ask about college rules, scholarships, and student services. Chat grounds answers in the separate public library. If a model is unavailable, the chat answers supported common questions with exact excerpts or returns matching source passages. Choose **Local · Ollama** in the chat's model menu to use local inference. **Staff sources**, **Check an expense**, and **Try a sample** are also available.
+Open http://127.0.0.1:8000 to ask about college rules, scholarships, and student services. Chat grounds answers in the separate public library. If a model is unavailable, the chat answers supported common questions with exact excerpts or returns matching source passages. Choose **Local · Ollama** in the chat's model menu to use local inference. **Check an expense** and **Try a sample** are also available. Open **Curriculum documents** to manage curriculum uploads.
 
 - **Try a sample** walks through the fictional case and the evidence it needs. **Restart sample** resets the active case and keeps previous audit entries.
 - **Check an expense** returns an evidence checklist for the event and expense. The advanced recommendation check uses the chosen model and uploaded evidence.
@@ -32,7 +32,7 @@ For web pages, enter a known official URL or search for a public policy and sele
 
 College investigations require a configured model. Groq is selected by default. Select a provider in the dashboard:
 
-- Groq uses `GROQ_API_KEY` and optional `GROQ_MODEL` (default `llama-3.3-70b-versatile`). Add the key to the local `.env`.
+- Groq uses `GROQ_API_KEY` and optional `GROQ_MODEL` (default `openai/gpt-oss-120b`). Add the key to the local `.env`.
 - Ollama uses `OLLAMA_URL` and `OLLAMA_MODEL`. Defaults are `http://127.0.0.1:11434` and `qwen2.5:1.5b`. Start Ollama and pull your selected model first.
 - Hosted inference uses `HOSTED_MODEL_URL` (the API base ending in `/v1` when required), `HOSTED_MODEL_NAME`, and optionally `HOSTED_MODEL_KEY`. A hosted provider receives the recommendation and retrieved passages. Use Ollama for sensitive evidence.
 
@@ -41,7 +41,7 @@ The offline demo uses fixed, cited fixtures and needs neither provider. The coll
 ## Update a scholarship application website
 
 1. In **Ask Pallotti**, ask for the scholarship application website and keep the conversation open.
-2. In **Staff sources**, upload an official PDF or text notice that identifies one academic year and clearly states the new HTTPS application URL on a Pallotti or MahaDBT domain.
+2. In **Curriculum documents → Scholarship notice review**, upload an official PDF or text notice that identifies one academic year and clearly states the new HTTPS application URL on a Pallotti or MahaDBT domain.
 3. Check the extracted website and notice passage, then select **Approve for chat**. The approved notice applies to that year, and earlier staff notices stay in the history.
 4. Return to **Ask Pallotti** and select **Ask again**, or re-enter the same question. A changed link is shown alongside the earlier link. Other academic years keep their own sources.
 
@@ -59,3 +59,24 @@ npm run build --prefix frontend
 - [Pallotti College knowledge base](docs/PALLOTTI_KNOWLEDGE_BASE.md)
 - [Usability and product roadmap](docs/ROADMAP.md)
 - [Next sprint · Three-developer handoff](docs/NEXT_SPRINT.md)
+
+Chat checks at most two Olostep search results when it needs newer or missing evidence. It uses only approved public domains and predefined topic terms for those searches. A matching official passage can still be shown if the model is unavailable. A staff-approved scholarship portal notice retains priority for its stated year.
+
+## Scholarship discovery
+
+Ask **List scholarship schemes for OBC students**, or use SC, ST, VJNT, SBC, or EWS. The chat lists potential matches with published category criteria and official scheme links. It asks for the category if missing and uses Olostep implicitly when fewer than two matching pages are stored or a fresh lookup is requested. Lists are bounded to six schemes and do not imply complete coverage. Personal eligibility and deadlines require separate verification.
+
+## Curriculum documents demo
+
+1. Open [Documents](http://127.0.0.1:8000/documents) on the running TruthEngine server. Upload a text-based curriculum PDF with a course name and academic year.
+2. Once it imports, ask a course question in **Ask Pallotti**, for example “How many credits is Data Structures in 2026–27?” A PDF containing `Credits: 3` supports this question even without a model. The citation starts **Unverified**.
+3. Select **Verify** on that version in Documents, then click **Ask again** to see the **Verified** citation.
+4. Upload a revision for the same course and year with `Credits: 4`. Ask again to see the new answer with an **Unverified** citation. Select **Reject** to restore the last verified version. If there is no verified version, chat reports that no usable curriculum source is available. Rejected versions stay in the document history.
+
+For the live Olostep curriculum demo, configure `OLOSTEP_API_KEY` and `CURRICULUM_PUBLIC_ORIGIN` on the server. The origin must be a public HTTPS endpoint that forwards GET requests for `/curriculum/catalog` and `/curriculum/files/*.pdf` to the same running instance. Keep the passwordless Documents management page and its write routes on the local demo instance. Use sample PDFs intended for public viewing. With no public origin configured, the local demo imports uploaded bytes directly. With a public origin configured, a failed Olostep sync appears in Documents and can be retried.
+
+Uploads trigger a background sync. A curriculum question can retry pending imports after five minutes. General government scheme questions can also trigger an automatic Olostep lookup against approved sites such as myScheme and MahaDBT. The chatbot links to the original source.
+
+### Standalone Vercel Documents site
+
+Deploy [`documents-site`](documents-site/README.md) as a separate Vercel project with its own database. Set `CURRICULUM_SITE_ORIGIN` locally so TruthEngine pulls from the hosted catalog.

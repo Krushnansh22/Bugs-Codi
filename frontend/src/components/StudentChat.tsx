@@ -12,22 +12,25 @@ interface ChatCitation {
   academic_year: string | null;
   fetched_at: string | null;
   checked_at?: string;
+  verification?: 'verified' | 'unverified';
 }
 
 interface Reply {
   status: 'answer' | 'clarification' | 'gap';
   answer: string;
+  area?: string | null;
   next_step: string | null;
   citations: ChatCitation[];
   academic_year: string | null;
   freshness: 'stored' | 'refreshed' | 'unconfirmed' | 'staff';
-  clarify?: ('year' | 'application')[];
+  clarify?: ('year' | 'application' | 'category')[];
+  schemes?: {name: string; url: string; quote: string; category: string; deadline: string; checked_at: string}[];
   portal?: {url: string; label: string; notice_id?: number};
 }
 
 const SUGGESTIONS = [
   ['College rules', 'What are the attendance rules for 2026–27?'],
-  ['Scholarships', 'What is the scholarship application website?'],
+  ['Scholarships', 'List scholarship schemes for OBC students'],
   ['Student services', 'Where can I ask for a bonafide certificate?'],
 ];
 
@@ -39,6 +42,7 @@ interface Turn {
 }
 
 function quickReplies(fields: Reply['clarify']) {
+  if (fields?.includes('category')) return ['OBC', 'SC', 'ST', 'VJNT', 'SBC', 'EWS'];
   if (fields?.includes('year')) {
     const today = new Date();
     const start = today.getFullYear() - Number(today.getMonth() < 6);
@@ -75,7 +79,7 @@ export function StudentChat() {
     try {
       const reply = await apiFetch<Reply>('/chat', {question:fullQuestion, provider});
       setTurns(previous => previous.map((turn, i) => i === previous.length - 1 ? {question, fullQuestion, reply} : turn));
-      setContext(reply.status === 'clarification' ? fullQuestion : '');
+      setContext(reply.status === 'clarification' || reply.schemes?.length ? fullQuestion : '');
     } catch (error) {
       setTurns(previous => previous.map((turn, i) => i === previous.length - 1
         ? {question, fullQuestion, error:formatRecoveryMessage(error)} : turn));
@@ -103,6 +107,15 @@ export function StudentChat() {
         {turn.error && <p className="notice notice-error" role="alert">{turn.error}</p>}
         {turn.reply && <div className="chat-reply">
           <p>{turn.reply.answer}</p>
+          {!!turn.reply.schemes?.length && <div className="scheme-list">
+            {turn.reply.schemes.map(scheme => <article className="scheme-card" key={scheme.url}>
+              <h2>{scheme.name}</h2>
+              <p>Potential match for {scheme.category} students</p>
+              <details><summary>Published category criteria</summary><blockquote>{scheme.quote}</blockquote></details>
+              <a href={scheme.url} target="_blank" rel="noreferrer">View scheme and requirements ↗</a>
+              <small>Application deadline · {scheme.deadline}</small>
+            </article>)}
+          </div>}
           {portal && <div className="chat-portal">
             <a className="chat-portal-link" href={portal.url} target="_blank" rel="noreferrer">{portal.label} ↗</a>
             <span>{portal.url}</span>
@@ -125,15 +138,15 @@ export function StudentChat() {
           {!!turn.reply.citations.length && <div className="chat-references">
             <h2>Sources</h2>
             {turn.reply.citations.map((item, i) => <details key={`${item.id}-${i}`}>
-              <summary>{item.title}{item.locator?.startsWith('Page ') && ` · ${item.locator}`}</summary>
+              <summary>{item.title}{item.verification && <span className={`curriculum-status ${item.verification}`}>{item.verification === 'verified' ? 'Verified' : 'Unverified'}</span>}{item.locator?.startsWith('Page ') && ` · ${item.locator}`}</summary>
               {item.quote && <blockquote>{item.quote}</blockquote>}
-              <a href={item.url} target="_blank" rel="noreferrer">Open official source</a>
+              <a href={item.url} target="_blank" rel="noreferrer">{item.verification ? 'Open curriculum PDF' : 'Open official source'}</a>
               {(item.checked_at || item.fetched_at) && <small>
                 Last checked {new Date(item.checked_at ?? item.fetched_at!).toLocaleDateString('en-IN')}
               </small>}
             </details>)}
           </div>}
-          {portal && index === turns.length - 1 && <button className="chat-recheck" type="button"
+          {(portal || turn.reply.area === 'curriculum') && index === turns.length - 1 && <button className="chat-recheck" type="button"
             disabled={pending} onClick={() => ask(turn.question, true, turn.fullQuestion)}>Ask again</button>}
         </div>}
       </article>;

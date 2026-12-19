@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .chat import router as chat_router
+from .curriculum import router as curriculum_router
 from .evidence import MAX_BYTES, ROOT, add, database, retrieve, revision
 from .providers import groq_key, scrape_policy, search_policy
 from .staff_sources import router as staff_sources_router
@@ -18,6 +19,7 @@ from .workflow import demo_floor, demo_investigation, log, seed, verify
 
 app = FastAPI(title="TruthEngine · Pallotti")
 app.include_router(chat_router)
+app.include_router(curriculum_router)
 app.include_router(staff_sources_router)
 
 class Investigation(BaseModel):
@@ -193,5 +195,6 @@ if dist.exists():
     app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
 
     @app.get("/")
+    @app.get("/staff-sources")
     def dashboard():
         return FileResponse(dist / "index.html")

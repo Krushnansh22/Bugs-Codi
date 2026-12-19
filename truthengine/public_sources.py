@@ -2,15 +2,15 @@
 
 import json
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .evidence import MAX_BYTES, add, database
-from .providers import HOSTS, SCHOLARSHIP_HOSTS, official_url, scrape_policy, setting
+from .providers import GOVERNMENT_HOSTS, HOSTS, official_url, scrape_policy, setting
 
-PUBLIC_HOSTS = HOSTS | SCHOLARSHIP_HOSTS
+PUBLIC_HOSTS = HOSTS | GOVERNMENT_HOSTS
 PUBLIC_SCOPE = "student_public"
 
 SOURCES = (
@@ -56,6 +56,16 @@ class PageText(HTMLParser):
     def handle_data(self, data):
         if not self.skip and data.strip():
             self.parts.append(re.sub(r"\s+", " ", data))
+
+
+def source_is_stale(checked_at):
+    try:
+        checked = datetime.fromisoformat(checked_at)
+        if checked.tzinfo is None:
+            checked = checked.replace(tzinfo=timezone.utc)
+        return datetime.now(timezone.utc) - checked > timedelta(days=1)
+    except (TypeError, ValueError):
+        return True
 
 
 def is_pdf(url):

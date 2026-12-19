@@ -1,19 +1,15 @@
 import React from 'react';
-import type { HistoryEntry, ProvidersStatus, SourcesOverview } from '../types';
+import type { HistoryEntry, ProvidersStatus } from '../types';
 import {
   ActivityIcon,
-  ChevronRightIcon,
   CpuIcon,
-  DatabaseIcon,
   RefreshIcon,
   ShieldCheckIcon,
 } from './Icons';
 
 interface StatusStripProps {
   providersStatus: ProvidersStatus;
-  sourcesOverview: SourcesOverview;
   history: HistoryEntry[];
-  onOpenSources: () => void;
   onRefreshStatus: () => void;
   onSelectAudit?: (entry: HistoryEntry) => void;
   busy: boolean;
@@ -21,16 +17,11 @@ interface StatusStripProps {
 
 export function StatusStrip({
   providersStatus,
-  sourcesOverview,
   history,
-  onOpenSources,
   onRefreshStatus,
   onSelectAudit,
   busy,
 }: StatusStripProps) {
-  const awaitingCount = sourcesOverview.snapshots.filter((s) => s.status === 'awaiting_review').length;
-  const approvedCount = sourcesOverview.snapshots.filter((s) => s.status === 'approved').length;
-  const supersededCount = sourcesOverview.snapshots.filter((s) => s.status === 'superseded').length;
   const configuredModels = providersStatus.providers.filter((p) => p.id !== 'olostep' && p.configured);
   const olostep = providersStatus.providers.find((p) => p.id === 'olostep');
   const latestEvent = history[0] ?? null;
@@ -81,29 +72,6 @@ export function StatusStrip({
           </small>
         </div>
 
-        <button
-          type="button"
-          className={'status-tile status-tile-btn ' + (awaitingCount > 0 ? 'tile-warn' : 'tile-neutral')}
-          onClick={onOpenSources}
-        >
-          <div className="tile-head">
-            <span className="tile-icon icon-amber">
-              <DatabaseIcon size={14} />
-            </span>
-            <span className="tile-label">Evidence library</span>
-            <ChevronRightIcon size={14} className="tile-chevron" />
-          </div>
-          <strong className="tile-value">
-            {approvedCount} approved · {awaitingCount} awaiting
-          </strong>
-          <small>
-            {supersededCount > 0
-              ? `${supersededCount} superseded version${supersededCount === 1 ? '' : 's'} · `
-              : ''}
-            Open source review
-          </small>
-        </button>
-
         <div className="status-tile tile-neutral">
           <div className="tile-head">
             <span className="tile-icon icon-slate">
@@ -142,7 +110,7 @@ export function StatusStrip({
       </div>
 
       <details className="status-details">
-        <summary>Provider configuration, evidence notes &amp; recovery instructions</summary>
+        <summary>Provider configuration &amp; recovery instructions</summary>
         <div className="status-drawer">
           <p className="muted-note">
             You can use <strong>Ask about Pallotti</strong> (built-in directory) and{' '}
@@ -191,11 +159,7 @@ export function StatusStrip({
           <div className="status-actions">
             <button type="button" className="btn-subtle" disabled={busy} onClick={onRefreshStatus}>
               <RefreshIcon size={14} />
-              <span>Refresh status &amp; counts</span>
-            </button>
-            <button type="button" className="btn-subtle" onClick={onOpenSources}>
-              <DatabaseIcon size={14} />
-              <span>Review evidence sources</span>
+              <span>Refresh status</span>
             </button>
           </div>
         </div>

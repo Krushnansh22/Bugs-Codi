@@ -1,6 +1,6 @@
 import React from 'react';
 import { KNOWN_ACADEMIC_YEARS } from '../api';
-import type { CollegeAnswerResponse, GapAction, ProvidersStatus, SearchResult } from '../types';
+import type { CollegeAnswerResponse, GapAction } from '../types';
 import { CitationsList, SourcesList } from './SourcesList';
 
 const QUICK_QUESTIONS = [
@@ -17,47 +17,31 @@ const COVERAGE_ITEMS = [
   { topic: 'Student R&D travel', status: 'Covered', note: '2025–26 second-class conference rail fare clause' },
   { topic: 'Admissions & fees', status: 'Guide', note: 'Official mandatory disclosure links (no personal amounts)' },
   { topic: 'Hostels & placements', status: 'Covered', note: 'Room types, CDC overview & campus facilities' },
-  { topic: 'Department circulars', status: 'Upload', note: 'Import via Olostep or upload PDFs for page citations' },
 ];
 
 interface QuestionsWorkflowProps {
   question: string;
   academicYear: string;
   answerResult: CollegeAnswerResponse | null;
-  searchQuery: string;
-  searchLinks: SearchResult[];
-  providersStatus: ProvidersStatus;
   busy: boolean;
   onChangeQuestion: (val: string) => void;
   onChangeAcademicYear: (val: string) => void;
-  onChangeSearchQuery: (val: string) => void;
   onAsk: (overrideQuery?: string, overrideYear?: string) => void;
   onBrowseAll: () => void;
-  onSearchWeb: (overrideQuery?: string) => void;
-  onImportUrl: (url: string) => void;
-  onOpenUploadSources: () => void;
 }
 
 export function QuestionsWorkflow({
   question,
   academicYear,
   answerResult,
-  searchQuery,
-  searchLinks,
-  providersStatus,
   busy,
   onChangeQuestion,
   onChangeAcademicYear,
-  onChangeSearchQuery,
   onAsk,
   onBrowseAll,
-  onSearchWeb,
-  onImportUrl,
-  onOpenUploadSources,
 }: QuestionsWorkflowProps) {
-  const olostep = providersStatus.providers.find((p) => p.id === 'olostep');
   const yearInputRef = React.useRef<HTMLSelectElement>(null);
-  const searchInputRef = React.useRef<HTMLInputElement>(null);
+  const gapActions = answerResult?.next_steps?.filter(({ kind }) => kind === 'select_year' || kind === 'browse_topics') ?? [];
 
   function handleGapAction(action: GapAction) {
     if (action.kind === 'select_year') {
@@ -66,13 +50,6 @@ export function QuestionsWorkflow({
         if (question.trim()) onAsk(question, action.year);
       }
       yearInputRef.current?.focus();
-    } else if (action.kind === 'search_circular') {
-      const q = action.query || question || 'official circular';
-      onChangeSearchQuery(q);
-      searchInputRef.current?.focus();
-      onSearchWeb(q);
-    } else if (action.kind === 'upload_document') {
-      onOpenUploadSources();
     } else if (action.kind === 'browse_topics') {
       onBrowseAll();
     }
@@ -225,9 +202,9 @@ export function QuestionsWorkflow({
                     ))}
                   </p>
                 )}
-                {answerResult.next_steps && answerResult.next_steps.length > 0 && (
+                {gapActions.length > 0 && (
                   <div className="gap-actions">
-                    {answerResult.next_steps.map((action) => (
+                    {gapActions.map((action) => (
                       <div key={action.kind} className="gap-action-card">
                         <button type="button" disabled={busy} onClick={() => handleGapAction(action)}>
                           {action.label}
@@ -275,46 +252,6 @@ export function QuestionsWorkflow({
 
       <aside className="stack">
         <section className="card">
-          <h2>Official web search</h2>
-          <p className="muted-note">
-            Search <code>stvincentngp.edu.in</code> for a policy or circular, then import it into the source review queue.
-          </p>
-          {providersStatus.live && olostep && !olostep.configured && (
-            <p className="alert-inline">
-              Olostep needs <code>OLOSTEP_API_KEY</code> on the server. Meanwhile, you can download and upload an official PDF directly.
-            </p>
-          )}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              onSearchWeb();
-            }}
-          >
-            <label htmlFor="policy-query">Public policy terms</label>
-            <input
-              ref={searchInputRef}
-              id="policy-query"
-              value={searchQuery}
-              onChange={(e) => onChangeSearchQuery(e.target.value)}
-              maxLength={240}
-              placeholder="e.g. hostel fees circular 2026"
-              required
-            />
-            <button disabled={busy}>Search with Olostep</button>
-          </form>
-          {searchLinks.map((link) => (
-            <div className="search-result" key={link.url}>
-              <a href={link.url} target="_blank" rel="noreferrer">
-                {link.title}
-              </a>
-              <button type="button" disabled={busy} onClick={() => onImportUrl(link.url)}>
-                Import
-              </button>
-            </div>
-          ))}
-        </section>
-
-        <section className="card">
           <h2>Built-in source coverage</h2>
           <ul className="coverage-list">
             {COVERAGE_ITEMS.map((item) => (
@@ -326,9 +263,7 @@ export function QuestionsWorkflow({
                       'status ' +
                       (item.status === 'Covered'
                         ? 'supported'
-                        : item.status === 'Upload'
-                          ? 'insufficient'
-                          : 'neutral')
+                        : 'neutral')
                     }
                   >
                     {item.status}
@@ -338,9 +273,6 @@ export function QuestionsWorkflow({
               </li>
             ))}
           </ul>
-          <button type="button" onClick={onOpenUploadSources}>
-            Open source review &amp; upload →
-          </button>
         </section>
       </aside>
     </div>

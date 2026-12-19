@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/curriculum/catalog", "destination": "/api/documents?route=catalog" },
+    { "source": "/curriculum/files/:id.pdf", "destination": "/api/documents?route=pdf&id=:id" }
+  ]
+}

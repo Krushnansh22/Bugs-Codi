@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Curriculum documents</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <main>
+    <h1>Curriculum documents</h1>
+    <section>
+      <h2>Upload a PDF</h2>
+      <form id="upload">
+        <label>Course or topic <input name="course" required maxlength="120"></label>
+        <label>Academic year <input name="year" placeholder="2026–27" required maxlength="10"></label>
+        <label>PDF <input name="file" type="file" accept="application/pdf,.pdf" required></label>
+        <button>Upload PDF</button>
+      </form>
+      <p id="message" role="status" aria-live="polite"></p>
+    </section>
+    <section>
+      <h2>Document versions</h2>
+      <p id="loading">Loading documents…</p>
+      <div id="versions"></div>
+    </section>
+  </main>
+</body>
+</html>

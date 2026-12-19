@@ -38,7 +38,6 @@ interface ExpenseWorkflowProps {
   onChangeSearchQuery: (val: string) => void;
   onSearchWeb: () => void;
   onSelectAudit: (entry: HistoryEntry) => void;
-  onOpenSources: () => void;
 }
 
 export function ExpenseWorkflow({
@@ -65,7 +64,6 @@ export function ExpenseWorkflow({
   onChangeSearchQuery,
   onSearchWeb,
   onSelectAudit,
-  onOpenSources,
 }: ExpenseWorkflowProps) {
   const [hasApproval, setHasApproval] = useState(false);
   const [hasReceipt, setHasReceipt] = useState(false);
@@ -355,13 +353,8 @@ export function ExpenseWorkflow({
           </section>
         )}
 
-        <section className="card">
-          <div className="card-header">
-            <h2>Evidence library</h2>
-            <button type="button" className="inline-link-btn" onClick={onOpenSources}>
-              Review versions →
-            </button>
-          </div>
+        <details className="card">
+          <summary>Expense evidence</summary>
           <p>
             <a href={policyUrl} target="_blank" rel="noreferrer">
               Official Students’ R&amp;D Policy 2025–26 · page 2 ↗
@@ -441,9 +434,9 @@ export function ExpenseWorkflow({
               ))}
             </ul>
           ) : (
-            <p className="muted-note">No documents indexed yet.</p>
+            <p className="muted-note">No expense evidence indexed yet.</p>
           )}
-        </section>
+        </details>
 
         <section className="card">
           <div className="card-header">

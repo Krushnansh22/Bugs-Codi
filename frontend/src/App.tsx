@@ -126,23 +126,6 @@ const WORKFLOWS: ReadonlyArray<WorkflowDef> = [
     ],
     cta: 'Check expense',
   },
-  {
-    id: 'sources',
-    code: '04 · Snapshot governance',
-    title: 'Staff sources',
-    badge: 'Version control',
-    badgeTone: 'insufficient',
-    icon: LayersIcon,
-    accent: 'amber',
-    description:
-      'Upload official PDFs, import Pallotti web pages, inspect content hashes and dates, and review version history.',
-    highlights: [
-      'Filter by Awaiting review, Approved & History',
-      'Shows URL, capture date, year & SHA-256 hash',
-      'Keeps case receipts separate from public index',
-    ],
-    cta: 'Open source review',
-  },
 ];
 
 const QUICK_START_TOPICS = [
@@ -194,7 +177,7 @@ const INITIAL_SOURCES: SourcesOverview = {
   snapshots: [],
 };
 
-export function App() {
+export function App({ staffReviewPage = false }: { staffReviewPage?: boolean }) {
   const [mode, setMode] = useState<WorkflowId | null>('questions');
   const [showDirectory, setShowDirectory] = useState(false);
   const [question, setQuestion] = useState('');
@@ -242,13 +225,13 @@ export function App() {
       fetchHistory(),
       fetchProvidersStatus(),
     ]);
-    const overview = await fetchSourcesOverview(docs);
+    const overview = staffReviewPage ? await fetchSourcesOverview(docs) : null;
     if (!mountedRef.current) return;
     setDocuments(docs);
     setHistory(entries);
     setProvidersStatus(status);
-    setSourcesOverview(overview);
-  }, []);
+    if (overview) setSourcesOverview(overview);
+  }, [staffReviewPage]);
 
   useEffect(() => {
     refresh().catch((error) => {
@@ -340,7 +323,7 @@ export function App() {
 
   function handleImportPage(pageUrl: string) {
     return run(async () => {
-      await importOfficialUrl(pageUrl, mode === 'sources');
+      await importOfficialUrl(pageUrl, staffReviewPage);
       setCollegeResult(null);
       setImportUrl('');
       setNotice({ kind: 'info', text: 'Official page saved to the evidence library for review.' });
@@ -417,8 +400,36 @@ export function App() {
   }
 
   const activeWorkflow = WORKFLOWS.find((flow) => flow.id === mode);
-  const collegeDocCount = documents.filter((d) => d.scope === 'college').length;
   const recentHistory = history.slice(0, 5);
+
+  if (staffReviewPage) {
+    return (
+      <div className="app-shell">
+        <main id="main-content">
+          <section className="page-intro">
+            <h1>Scholarship notice review</h1>
+            <a href="/documents">Back to Curriculum documents</a>
+          </section>
+          {notice && (
+            <p role={notice.kind === 'error' ? 'alert' : 'status'}
+              className={notice.kind === 'error' ? 'notice notice-error' : 'notice'}>
+              {notice.text}
+            </p>
+          )}
+          <SourceReviewView
+            overview={sourcesOverview}
+            busy={busy}
+            importUrl={importUrl}
+            onChangeImportUrl={setImportUrl}
+            onImportPage={handleImportPage}
+            onUploadFile={(form) => handleUploadFile(form, true)}
+            onApprove={handleApproveSnapshot}
+            onRefresh={() => run(async () => undefined)}
+          />
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="app-shell">
@@ -443,6 +454,7 @@ export function App() {
           </div>
 
           <div className="header-meta">
+            <a className="curriculum-link" href={import.meta.env.VITE_DOCUMENTS_URL || '/documents'} target="_blank" rel="noreferrer">Curriculum documents ↗</a>
             <span className="env-pill">
               <span className="live-dot" aria-hidden="true" />
               Local Workspace
@@ -464,8 +476,7 @@ export function App() {
             </h1>
             <p className="hero-lead">
               A local student workspace backed by official Pallotti policies. Find cited answers,
-              inspect why an expense is held or released, prepare reimbursement checklists, and
-              govern document versions—with zero invented citations.
+              prepare reimbursement checklists, and see why an expense is held or released.
             </p>
             <div className="hero-cta-row">
               <button
@@ -493,7 +504,7 @@ export function App() {
                   <LayersIcon size={16} />
                 </div>
                 <div>
-                  <strong>4</strong>
+                  <strong>{WORKFLOWS.length}</strong>
                   <span>Guided workflows</span>
                 </div>
               </div>
@@ -504,15 +515,6 @@ export function App() {
                 <div>
                   <strong>8</strong>
                   <span>Official directory topics</span>
-                </div>
-              </div>
-              <div className="hero-stat">
-                <div className="hero-stat-icon icon-teal">
-                  <ShieldCheckIcon size={16} />
-                </div>
-                <div>
-                  <strong>{collegeDocCount}</strong>
-                  <span>Indexed college docs</span>
                 </div>
               </div>
               <div className="hero-stat">
@@ -566,9 +568,7 @@ export function App() {
 
         {mode !== 'questions' && <StatusStrip
           providersStatus={providersStatus}
-          sourcesOverview={sourcesOverview}
           history={history}
-          onOpenSources={() => navigate('sources')}
           onRefreshStatus={() => run(async () => undefined)}
           onSelectAudit={handleSelectAudit}
           busy={busy}
@@ -787,13 +787,6 @@ export function App() {
                       </div>
                     </li>
                     <li>
-                      <span className="boundary-dot dot-warn" aria-hidden="true" />
-                      <div>
-                        <strong>Requires upload or import</strong>
-                        <span>Department circulars, academic calendars, scholarship notices, and individual approvals/receipts.</span>
-                      </div>
-                    </li>
-                    <li>
                       <span className="boundary-dot dot-navy" aria-hidden="true" />
                       <div>
                         <strong>Safety boundary</strong>
@@ -817,18 +810,11 @@ export function App() {
             question={question}
             academicYear={academicYear}
             answerResult={answerResult}
-            searchQuery={searchQuery}
-            searchLinks={links}
-            providersStatus={providersStatus}
             busy={busy}
             onChangeQuestion={setQuestion}
             onChangeAcademicYear={setAcademicYear}
-            onChangeSearchQuery={setSearchQuery}
             onAsk={handleAsk}
             onBrowseAll={handleBrowseAll}
-            onSearchWeb={handleSearchWeb}
-            onImportUrl={handleImportPage}
-            onOpenUploadSources={() => navigate('sources')}
           />
           </>
         )}
@@ -880,20 +866,6 @@ export function App() {
             onChangeSearchQuery={setSearchQuery}
             onSearchWeb={() => handleSearchWeb()}
             onSelectAudit={handleSelectAudit}
-            onOpenSources={() => navigate('sources')}
-          />
-        )}
-
-        {mode === 'sources' && (
-          <SourceReviewView
-            overview={sourcesOverview}
-            busy={busy}
-            importUrl={importUrl}
-            onChangeImportUrl={setImportUrl}
-            onImportPage={handleImportPage}
-            onUploadFile={(form) => handleUploadFile(form, true)}
-            onApprove={handleApproveSnapshot}
-            onRefresh={() => run(async () => undefined)}
           />
         )}
 

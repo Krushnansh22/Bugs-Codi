@@ -22,6 +22,53 @@ class ChatTest(unittest.TestCase):
     def snapshot(self, text, *, area="rules", year="2026–27", url=RULES):
         return save_snapshot(area, "Example public policy", url, text.encode(), year, method="test")
 
+    def test_local_gap_triggers_one_targeted_lookup_and_cited_retry(self):
+        self.snapshot("The grievance office receives requests.", area="services", year=None)
+        quote = "The grievance office accepts a written complaint."
+        url = "https://stvincentngp.edu.in/grievance"
+        def refresh(*args, **kwargs):
+            return self.snapshot(quote, area="services", year=None, url=url)
+        def answer(provider, prompt, context, **kwargs):
+            passage = context["passages"][0]
+            if passage["quote"] != quote:
+                return {"status": "gap", "answer": "Missing procedure.", "citations": []}
+            return {"status": "answer", "answer": quote,
+                    "citations": [{"id": passage["id"], "quote": quote}]}
+        with patch("truthengine.chat.search_official", return_value=[{"url": url, "title": "Grievance"}]) as search, \
+             patch("truthengine.chat.refresh_source", side_effect=refresh), \
+             patch("truthengine.chat.generate", side_effect=answer) as model:
+            result = chat(ChatQuestion(question="How can Asha contact the grievance office?"))
+        search.assert_called_once()
+        self.assertEqual(search.call_args.args[0], "SVPCET grievance official policy")
+        self.assertEqual(model.call_count, 2)
+        self.assertEqual(result["freshness"], "refreshed")
+        self.assertEqual(result["citations"][0]["url"], url)
+
+    def test_refresh_skips_irrelevant_first_result_and_uses_second(self):
+        irrelevant = self.snapshot("General office opening hours.", area="services", year=None,
+                                   url=RULES + "-office")
+        relevant = self.snapshot("The grievance committee accepts written complaints.", area="services",
+                                 year=None, url=RULES + "-grievance")
+        links = [{"url": RULES + suffix, "title": suffix} for suffix in ("-office", "-grievance")]
+        with patch("truthengine.chat.search_official", return_value=links), \
+             patch("truthengine.chat.refresh_source", side_effect=[irrelevant, relevant]) as refresh:
+            result = try_refresh("services", None, None, {"grievance"})
+        self.assertEqual(result, relevant)
+        self.assertEqual(refresh.call_count, 2)
+
+    def test_provider_failure_still_offers_fresh_official_passage(self):
+        self.snapshot("The grievance office exists.", area="services", year=None)
+        quote = "Students may file a written grievance with the committee."
+        url = RULES + "-grievance"
+        with patch("truthengine.chat.generate", side_effect=OSError("model unavailable")), \
+             patch("truthengine.chat.try_refresh", side_effect=lambda *args: self.snapshot(
+                 quote, area="services", year=None, url=url)):
+            result = chat(ChatQuestion(question="How do I file a grievance?"))
+        self.assertEqual(result["status"], "gap")
+        self.assertEqual(result["freshness"], "refreshed")
+        self.assertEqual(result["citations"][0]["quote"], quote)
+        self.assertEqual(result["citations"][0]["url"], url)
+
     def test_year_clarification_and_scholarship_application_type(self):
         self.assertEqual(chat(ChatQuestion(question="What are the attendance rules?"))["status"], "clarification")
         result = chat(ChatQuestion(question="MahaDBT scholarship deadline for 2026–27?"))
